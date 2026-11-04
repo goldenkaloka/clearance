@@ -1,8 +1,8 @@
 import { useEffect, useState } from 'react'
 import { Wallet, Banknote, Receipt, RotateCcw } from 'lucide-react'
 import { supabase } from '../../lib/supabase'
-import { Card, Badge, PageHeader, EmptyState, Spinner, Stat } from '../../components/ui'
-import { formatTZS, formatDateTime } from '../../lib/utils'
+import { Card, Badge, PageHeader, EmptyState, Spinner, Stat, Alert } from '../../components/ui'
+import { formatTZS, formatDateTime, friendlyDbError, isRealPayment } from '../../lib/utils'
 
 interface PaymentRow {
   id: string
@@ -18,6 +18,7 @@ interface PaymentRow {
 export default function AdminPayments() {
   const [payments, setPayments] = useState<PaymentRow[]>([])
   const [loading, setLoading] = useState(true)
+  const [error, setError] = useState<string | null>(null)
 
   useEffect(() => {
     supabase
@@ -25,8 +26,13 @@ export default function AdminPayments() {
       .select('*, request:clearance_requests(request_number, student_user_id, student:profiles!clearance_requests_student_user_id_fkey(full_name))')
       .order('created_at', { ascending: false })
       .limit(100)
-      .then(({ data }) => {
-        setPayments((data ?? []) as PaymentRow[])
+      .then(({ data, error: queryError }) => {
+        if (queryError) {
+          setError(friendlyDbError(queryError, 'Could not load payments.'))
+        } else {
+          // Placeholder pending rows exist before the student taps Pay.
+          setPayments(((data ?? []) as PaymentRow[]).filter(isRealPayment))
+        }
         setLoading(false)
       })
   }, [])
@@ -41,6 +47,8 @@ export default function AdminPayments() {
     <div className="space-y-4">
       <PageHeader title="Payments" subtitle="Revenue and payment history" />
 
+      {error && <Alert kind="error">{error}</Alert>}
+
       <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
         <Stat label="Total paid" value={formatTZS(revenue)} icon={Wallet} color="bg-emerald-50 text-emerald-600" />
         <Stat label="Paid transactions" value={paid.length} icon={Banknote} color="bg-brand-50 text-brand-600" />
@@ -49,7 +57,10 @@ export default function AdminPayments() {
       </div>
 
       {payments.length === 0 ? (
-        <EmptyState title="No payments yet" />
+        <EmptyState
+          title={error ? 'Payments could not be loaded' : 'No payments yet'}
+          message={error ? 'Refresh the page to try again.' : undefined}
+        />
       ) : (
         <>
           {/* Mobile cards */}
@@ -58,7 +69,7 @@ export default function AdminPayments() {
               <Card key={p.id}>
                 <div className="flex items-center justify-between">
                   <p className="text-sm font-semibold text-slate-800">{p.request?.student?.full_name ?? 'Student'}</p>
-                  <Badge status={p.status === 'paid' ? 'completed' : p.status === 'failed' ? 'failed' : 'pending'} />
+                  <Badge status={paymentBadge(p.status)} />
                 </div>
                 <p className="mt-1 font-mono text-xs text-slate-400">
                   {p.request?.request_number} · {p.transaction_reference ?? 'no-ref'}
@@ -93,7 +104,7 @@ export default function AdminPayments() {
                     <td className="px-4 py-3 text-slate-400">{formatDateTime(p.paid_at ?? p.created_at)}</td>
                     <td className="px-4 py-3 text-right font-semibold text-slate-800">{formatTZS(p.amount)}</td>
                     <td className="px-4 py-3 text-right">
-                      <Badge status={p.status === 'paid' ? 'completed' : p.status === 'failed' ? 'failed' : 'pending'} />
+                      <Badge status={paymentBadge(p.status)} />
                     </td>
                   </tr>
                 ))}
@@ -104,4 +115,12 @@ export default function AdminPayments() {
       )}
     </div>
   )
+}
+
+function paymentBadge(status: string): string {
+  if (status === 'paid') return 'completed'
+  if (status === 'failed') return 'failed'
+  if (status === 'refunded') return 'refunded'
+  if (status === 'processing') return 'processing'
+  return 'pending'
 }

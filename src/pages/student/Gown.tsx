@@ -5,11 +5,11 @@ import { supabase } from '../../lib/supabase'
 import { useToast, extractFunctionsError } from '../../context/ToastContext'
 import { Button, Input, Select, Card, Alert, Spinner, SectionHeader, Badge, PageHeader } from '../../components/ui'
 import { formatTZS, normalizeTzPhone, isValidTzPhone, friendlyDbError, friendlyPaymentError } from '../../lib/utils'
+import { signedDocUrl } from '../../lib/storage'
 import type { GownOrder, GownSize } from '../../lib/types'
 
 interface InitiateResult {
   success: boolean
-  sandbox?: boolean
   paymentId?: string
   transaction_reference?: string
   amount?: number
@@ -42,7 +42,23 @@ export default function StudentGown() {
   const [uploading, setUploading] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [notice, setNotice] = useState<string | null>(null)
-  const [sandboxMode, setSandboxMode] = useState(false)
+  const [receiptHref, setReceiptHref] = useState<string | null>(null)
+
+  const receiptSource = order?.receipt_url ?? receiptUrl
+
+  useEffect(() => {
+    let active = true
+    if (!receiptSource) {
+      setReceiptHref(null)
+      return
+    }
+    void signedDocUrl('student-documents', receiptSource).then((url) => {
+      if (active) setReceiptHref(url)
+    })
+    return () => {
+      active = false
+    }
+  }, [receiptSource])
 
   async function load() {
     if (!profile) return
@@ -50,7 +66,7 @@ export default function StudentGown() {
       supabase.rpc('get_gown_fee'),
       supabase.from('gown_orders').select('*, agent:profiles!gown_orders_agent_id_fkey(full_name)').eq('student_user_id', profile.id).order('created_at', { ascending: false }).limit(1),
     ])
-    setFee(Number(feeData ?? 10000))
+    setFee(feeData != null ? Number(feeData) : null)
     setOrder((orders?.[0] as GownOrder | undefined) ?? null)
     setLoading(false)
   }
@@ -79,6 +95,7 @@ export default function StudentGown() {
         .from('payments')
         .select('id, status')
         .eq('gown_order_id', orderId)
+        .not('transaction_reference', 'is', null)
         .order('created_at', { ascending: false })
         .limit(1)
         .maybeSingle()
@@ -163,10 +180,9 @@ export default function StudentGown() {
       return null
     }
     const { data: urlData } = supabase.storage.from('student-documents').getPublicUrl(path)
-    const url = urlData.publicUrl
-    setReceiptUrl(url)
+    setReceiptUrl(urlData.publicUrl)
     setUploading(false)
-    return url
+    return urlData.publicUrl
   }
 
   async function placeOrder() {
@@ -196,8 +212,9 @@ export default function StudentGown() {
       setBusy(false)
       return
     }
-    setOrder(data as GownOrder)
-    const m = 'Receipt submitted. Now pay TZS 10,000 service fee to confirm your gown.'
+    const created = data as GownOrder
+    setOrder(created)
+    const m = `Receipt submitted. Now pay ${formatTZS(created.price)} service fee to confirm your gown.`
     setNotice(m)
     toast.success(m)
     setBusy(false)
@@ -240,47 +257,10 @@ export default function StudentGown() {
       setBusy(false)
       return
     }
-    if (data.sandbox && data.transaction_reference) {
-      setSandboxMode(true)
-      const m = 'Sandbox mode: simulate the gateway confirming your payment below.'
-      setNotice(m)
-      toast.success(m)
-    } else {
-      const m = data.message ?? 'Payment request sent to your phone. Complete it on your device.'
-      setNotice(m)
-      toast.success(m)
-    }
-    setBusy(false)
-  }
-
-  async function confirmSandbox() {
-    if (!order) return
-    setBusy(true)
-    setError(null)
-    const { data: p } = await supabase.from('payments').select('transaction_reference').eq('gown_order_id', order.id).limit(1)
-    const ref = p?.[0]?.transaction_reference
-    if (!ref) {
-      const msg = 'No pending payment found. Try initiating the payment again.'
-      setError(msg)
-      toast.error(msg)
-      setBusy(false)
-      return
-    }
-    const { error: webhookErr } = await supabase.functions.invoke('clickpesa-webhook', {
-      body: { test_key: 'clearance-test-key', transaction_reference: ref, status: 'paid' },
-    })
-    if (webhookErr) {
-      const msg = (await extractFunctionsError(webhookErr)) ?? webhookErr.message
-      setError(msg)
-      toast.error(msg)
-      setBusy(false)
-      return
-    }
-    const m = 'Gown payment confirmed! We will prepare your gown for pickup.'
+    const m = data.message ?? 'Payment request sent to your phone. Complete it on your device.'
     setNotice(m)
     toast.success(m)
     setBusy(false)
-    await load()
   }
 
   if (loading) return <Spinner />
@@ -290,7 +270,10 @@ export default function StudentGown() {
 
   return (
     <div className="space-y-4">
-      <PageHeader title="Graduation gown" subtitle="Upload ARU control-number receipt, then pay TZS 10,000 service fee in-app" />
+      <PageHeader
+        title="Graduation gown"
+        subtitle={`Upload the ARU control-number receipt, then pay${fee ? ` ${formatTZS(fee)}` : ''} service fee in-app`}
+      />
 
       {error && <Alert kind="error">{error}</Alert>}
       {notice && <Alert kind={notice.includes('confirmed') || notice.includes('submitted') ? 'success' : 'info'}>{notice}</Alert>}
@@ -305,7 +288,7 @@ export default function StudentGown() {
             </div>
           </div>
           <p className="max-w-xs text-xs leading-relaxed text-brand-500">
-            ARU control-number payment gives you the gown. Our TZS 10,000 fee is paid here after uploading the PDF receipt.
+            The ARU control-number payment secures your gown. Our service fee is paid here after uploading the PDF receipt.
           </p>
         </div>
       </Card>
@@ -329,8 +312,8 @@ export default function StudentGown() {
               <p className="flex items-center gap-1.5 text-sm text-brand-500">
                 <MapPin className="h-3.5 w-3.5" /> Pickup: {order!.pickup_location}
               </p>
-              {order!.receipt_url && (
-                <a href={order!.receipt_url} target="_blank" rel="noreferrer" className="mt-1 inline-flex items-center gap-1 text-sm font-medium text-brand-700 underline">
+              {receiptHref && (
+                <a href={receiptHref} target="_blank" rel="noreferrer" className="mt-1 inline-flex items-center gap-1 text-sm font-medium text-brand-700 underline">
                   <FileText className="h-3.5 w-3.5" /> View PDF receipt
                 </a>
               )}
@@ -357,7 +340,7 @@ export default function StudentGown() {
         <Card>
           <div className="mb-4 flex items-center gap-2">
             <CreditCard className="h-5 w-5 text-brand-600" />
-            <h3 className="text-sm font-semibold text-brand-900">Pay service fee — {fee ? formatTZS(fee) : 'TZS 10,000'}</h3>
+            <h3 className="text-sm font-semibold text-brand-900">Pay service fee — {formatTZS(order!.price)}</h3>
           </div>
           <div className="mb-4 flex items-center justify-between rounded-xl bg-brand-50 px-4 py-3 text-sm">
             <span className="text-brand-600">Size {order!.size} gown + receipt verified</span>
@@ -368,22 +351,17 @@ export default function StudentGown() {
               Make sure you have at least {formatTZS(order!.price + 2500)} in your wallet — your network adds its own service and government charges on top of the {formatTZS(order!.price)} fee.
             </Alert>
           </div>
-          {order!.receipt_url && (
-            <a href={order!.receipt_url} target="_blank" rel="noreferrer" className="mb-4 inline-flex items-center gap-1 text-sm text-brand-600 underline">
+          {receiptHref && (
+            <a href={receiptHref} target="_blank" rel="noreferrer" className="mb-4 inline-flex items-center gap-1 text-sm text-brand-600 underline">
               <FileText className="h-4 w-4" /> View uploaded receipt
             </a>
           )}
           <div className="space-y-4">
             <Input label="Pay with phone number (M-Pesa / Tigo Pesa / Airtel Money)" type="tel" value={payPhone} onChange={(e) => setPayPhone(e.target.value)} placeholder="07XX XXX XXX" required />
             <Button onClick={() => void pay()} loading={busy} variant="success" className="w-full sm:w-auto">
-              Pay {fee ? formatTZS(fee) : ''}
+              Pay {formatTZS(order!.price)}
             </Button>
-            {sandboxMode && (
-              <Button onClick={() => void confirmSandbox()} loading={busy} variant="secondary" className="w-full sm:w-auto">
-                Confirm payment (sandbox)
-              </Button>
-            )}
-            <p className="text-xs text-brand-400">You will receive an STK/USSD prompt on the number above. This 10k is our service fee; ARU receipt already uploaded.</p>
+            <p className="text-xs text-brand-400">You will receive an STK/USSD prompt on the number above. This is our service fee; the ARU receipt has already been uploaded.</p>
           </div>
         </Card>
       ) : (
@@ -422,7 +400,9 @@ export default function StudentGown() {
               </Button>
             </div>
           </div>
-          <p className="mt-3 text-center text-xs text-brand-400">After submitting you will be redirected to pay TZS 10,000 here in the app.</p>
+          <p className="mt-3 text-center text-xs text-brand-400">
+            After submitting you will be redirected to pay {fee ? formatTZS(fee) : 'the service fee'} here in the app.
+          </p>
         </Card>
       )}
     </div>

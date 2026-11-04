@@ -1,8 +1,18 @@
 import { createClient } from '@supabase/supabase-js'
 
-const URL = 'https://umhrxmmifvjmwlgowxyy.supabase.co'
-const ANON = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InVtaHJ4bW1pZnZqbXdsZ293eHl5Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODcxNTUwODcsImV4cCI6MjEwMjczMTA4N30.Ksi3YuDC9K5ox94HIyyOwLsJ5c0IiV8YVIvlRq2C3XM'
-const PASSWORD = 'Demo@1234'
+const URL = process.env.SUPABASE_URL ?? process.env.VITE_SUPABASE_URL
+const ANON = process.env.SUPABASE_ANON_KEY ?? process.env.VITE_SUPABASE_ANON_KEY
+const PASSWORD = process.env.E2E_PASSWORD
+const TEST_KEY = process.env.CLICKPESA_TEST_KEY
+
+if (!URL || !ANON || !PASSWORD) {
+  console.error('Set SUPABASE_URL, SUPABASE_ANON_KEY and E2E_PASSWORD (or run with --env-file=.env plus E2E_PASSWORD).')
+  process.exit(1)
+}
+if (!TEST_KEY) {
+  console.error('Set CLICKPESA_TEST_KEY to the webhook test key of the sandbox project.')
+  process.exit(1)
+}
 
 function client(jwt) {
   return createClient(URL, ANON, { global: { headers: jwt ? { Authorization: `Bearer ${jwt}` } : {} } })
@@ -24,7 +34,7 @@ async function login(email) {
   const c = createClient(URL, ANON)
   const { data, error } = await c.auth.signInWithPassword({ email, password: PASSWORD })
   if (error) throw new Error(`login failed ${email}: ${error.message}`)
-  return { c, jwt: data.session.access_token }
+  return { c, jwt: data.session.access_token, user: data.user }
 }
 
 console.log('1) STUDENT applies')
@@ -60,7 +70,7 @@ const testRef = pay.data?.transaction_reference
 check('test reference present', !!testRef, testRef)
 
 const webhook = await student.c.functions.invoke('clickpesa-webhook', {
-  body: { test_key: 'clearance-test-key', transaction_reference: testRef, status: 'paid' },
+  body: { test_key: TEST_KEY, transaction_reference: testRef, status: 'paid' },
 })
 check('webhook accepted test confirmation', !webhook.error && webhook.data?.status === 'success', webhook.error?.message)
 
@@ -131,7 +141,7 @@ const comp = await admin.c.rpc('complete_verification', { p_request_id: requestI
 check('complete_verification ok', !comp.error, comp.error?.message)
 const { data: reqDone } = await student.c.from('clearance_requests').select('status, completed_at').eq('id', requestId).single()
 check('request completed', reqDone?.status === 'completed' && !!reqDone?.completed_at, JSON.stringify(reqDone))
-const { data: doneNotif } = await student.c.from('notifications').select('title').eq('user_id', 'af2a45fc-9e14-494d-9316-a411143d0009').order('created_at', { ascending: false }).limit(3)
+const { data: doneNotif } = await student.c.from('notifications').select('title').eq('user_id', student.user.id).order('created_at', { ascending: false }).limit(3)
 check('student got completion notification', doneNotif?.some((n) => n.title === 'Clearance completed'), doneNotif?.map((n) => n.title).join(' | '))
 
 console.log('9) ADMIN revenue view')
@@ -164,7 +174,7 @@ const gownRef = gownPay.data?.transaction_reference
 check('gown test reference present', !!gownRef, gownRef)
 
 const gownWebhook = await student.c.functions.invoke('clickpesa-webhook', {
-  body: { test_key: 'clearance-test-key', transaction_reference: gownRef, status: 'paid' },
+  body: { test_key: TEST_KEY, transaction_reference: gownRef, status: 'paid' },
 })
 check('gown webhook accepted test confirmation', !gownWebhook.error && gownWebhook.data?.status === 'success', gownWebhook.error?.message)
 

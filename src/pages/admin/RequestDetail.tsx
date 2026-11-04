@@ -3,7 +3,8 @@ import { Link, useParams } from 'react-router-dom'
 import { ArrowLeft } from 'lucide-react'
 import { supabase } from '../../lib/supabase'
 import { Button, Card, Badge, Textarea, Spinner, Alert, SectionHeader } from '../../components/ui'
-import { formatTZS, formatDateTime, formatDate } from '../../lib/utils'
+import { formatTZS, formatDateTime, formatDate, friendlyDbError } from '../../lib/utils'
+import { signedDocUrl } from '../../lib/storage'
 import type { ClearanceRequest, ClearanceTask, AuditLog, Payment, Profile, Evidence } from '../../lib/types'
 import { StageTimeline } from '../../components/StageTimeline'
 import EvidenceList from '../../components/EvidenceList'
@@ -23,15 +24,34 @@ export default function AdminRequestDetail() {
   const [priority, setPriority] = useState<'normal' | 'high'>('normal')
   const [note, setNote] = useState('')
   const [busy, setBusy] = useState(false)
+  const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
+  const [passportHref, setPassportHref] = useState<string | null>(null)
+
+  const passportSource = request?.passport_photo_url
+
+  useEffect(() => {
+    let active = true
+    if (!passportSource) {
+      setPassportHref(null)
+      return
+    }
+    void signedDocUrl('student-documents', passportSource).then((url) => {
+      if (active) setPassportHref(url)
+    })
+    return () => {
+      active = false
+    }
+  }, [passportSource])
 
   async function load() {
     if (!id) return
-    const { data } = await supabase
+    const { data, error: requestError } = await supabase
       .from('clearance_requests')
-      .select('*, student:profiles!clearance_requests_student_user_id_fkey(*), agent:profiles!clearance_requests_assigned_agent_id_fkey(*), clearance_tasks(*, stage:clearance_stages(id, name, "order"))')
+      .select('*, student:profiles!clearance_requests_student_user_id_fkey(*, student_profiles(registration_number, programme)), agent:profiles!clearance_requests_assigned_agent_id_fkey(*), clearance_tasks(*, stage:clearance_stages(id, name, "order"))')
       .eq('id', id)
       .maybeSingle()
+    if (requestError) setError(friendlyDbError(requestError, 'Could not load this request.'))
     const row = data as DetailRequest | null
     setRequest(row)
     setPriority(row?.priority ?? 'normal')
@@ -40,22 +60,40 @@ export default function AdminRequestDetail() {
     const [{ data: agents }, { data: audit }, { data: payments }, { data: evidence }] = await Promise.all([
       supabase.from('profiles').select('*').eq('role', 'agent').eq('status', 'active'),
       supabase.from('audit_logs').select('*').eq('request_id', id).order('created_at', { ascending: false }),
-      supabase.from('payments').select('*').eq('request_id', id).order('created_at', { ascending: false }).limit(1),
+      supabase.from('payments').select('*').eq('request_id', id).not('transaction_reference', 'is', null).order('created_at', { ascending: false }).limit(1),
       supabase.from('evidence').select('*, task:clearance_tasks!inner(request_id)').eq('task.request_id', id).order('created_at', { ascending: false }),
     ])
     setAgents((agents ?? []) as Profile[])
     setAudit((audit ?? []) as AuditLog[])
     setPayment((payments?.[0] as Payment | undefined) ?? null)
     setEvidence((evidence ?? []) as Evidence[])
+    setLoading(false)
   }
 
   useEffect(() => {
     void load()
   }, [id])
 
-  if (!request) return <Spinner />
+  if (loading) return <Spinner />
+
+  if (!request) {
+    return (
+      <div className="mx-auto max-w-md">
+        <Card className="text-center">
+          <p className="font-semibold text-slate-900">Request not found</p>
+          <p className="mt-1 text-sm text-slate-500">It may have been removed. Return to the request list and refresh.</p>
+          <Link to="/admin/requests" className="mt-4 inline-block text-sm font-medium text-brand-600">
+            Back to requests
+          </Link>
+        </Card>
+      </div>
+    )
+  }
 
   const req = request
+  const studentProfile = req.student?.student_profiles?.[0]
+  const studentReg = req.student?.registration_number ?? studentProfile?.registration_number
+  const studentProgramme = req.student?.programme ?? studentProfile?.programme
 
   async function assign() {
     if (!selectedAgent) return
@@ -105,8 +143,8 @@ export default function AdminRequestDetail() {
               <div>
                 <h1 className="font-mono text-xl font-bold text-slate-900">{request.request_number}</h1>
                 <p className="mt-1 text-sm text-slate-500">{request.student?.full_name}</p>
-                {request.student?.registration_number && (
-                  <p className="text-xs text-slate-400">{request.student.registration_number} · {request.student.programme}</p>
+                {studentReg && (
+                  <p className="text-xs text-slate-400">{studentReg}{studentProgramme ? ` · ${studentProgramme}` : ''}</p>
                 )}
               </div>
               <Badge status={request.status} />
@@ -131,11 +169,11 @@ export default function AdminRequestDetail() {
             </div>
           </Card>
 
-          {request.passport_photo_url && (
+          {passportHref && (
             <Card>
               <SectionHeader title="Passport photo" subtitle="Uploaded by student" />
-              <img src={request.passport_photo_url} alt="Passport" className="h-56 w-44 rounded-lg border border-brand-100 object-cover" />
-              <a href={request.passport_photo_url} download target="_blank" rel="noreferrer" className="mt-3 inline-flex items-center gap-1.5 rounded-full bg-black px-5 py-2 text-xs uppercase tracking-[0.2em] text-white">Download image</a>
+              <img src={passportHref} alt="Passport" className="h-56 w-44 rounded-lg border border-brand-100 object-cover" />
+              <a href={passportHref} download target="_blank" rel="noreferrer" className="mt-3 inline-flex items-center gap-1.5 rounded-full bg-black px-5 py-2 text-xs uppercase tracking-[0.2em] text-white">Download image</a>
             </Card>
           )}
 

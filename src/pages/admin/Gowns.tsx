@@ -1,8 +1,9 @@
 import { useEffect, useState } from 'react'
 import { PackageCheck, ShoppingBag, UserRound, Shirt, FileText } from 'lucide-react'
 import { supabase } from '../../lib/supabase'
-import { Card, Button, PageHeader, Spinner, Badge, EmptyState } from '../../components/ui'
-import { formatTZS, formatDate } from '../../lib/utils'
+import { Card, Button, PageHeader, Spinner, Badge, EmptyState, Alert } from '../../components/ui'
+import { formatTZS, formatDate, friendlyDbError } from '../../lib/utils'
+import { signedDocUrl } from '../../lib/storage'
 import { useGownStatus } from '../../hooks/useGownStatus'
 import type { GownOrder, Profile } from '../../lib/types'
 
@@ -11,15 +12,17 @@ export default function AdminGowns() {
   const [agents, setAgents] = useState<Profile[]>([])
   const [assignedTo, setAssignedTo] = useState<Record<string, string>>({})
   const [loading, setLoading] = useState(true)
+  const [error, setError] = useState<string | null>(null)
 
   async function load() {
-    const [{ data: orders }, { data: agents }] = await Promise.all([
+    const [{ data: orders, error: ordersError }, { data: agents }] = await Promise.all([
       supabase
         .from('gown_orders')
         .select('*, student:profiles!gown_orders_student_user_id_fkey(student_profiles(*)), agent:profiles!gown_orders_agent_id_fkey(full_name)')
         .order('created_at', { ascending: false }),
       supabase.from('profiles').select('id, full_name').eq('role', 'agent').eq('status', 'active'),
     ])
+    if (ordersError) setError(friendlyDbError(ordersError, 'Could not load gown orders.'))
     setOrders((orders ?? []) as GownOrder[])
     setAgents((agents ?? []) as Profile[])
     setLoading(false)
@@ -32,7 +35,7 @@ export default function AdminGowns() {
   }, [])
 
   async function assign(order: GownOrder) {
-    const agentId = assignedTo[order.id]
+    const agentId = assignedTo[order.id] ?? order.agent_id
     if (!agentId) return
     await assignAgent(order.id, agentId)
   }
@@ -48,6 +51,7 @@ export default function AdminGowns() {
   return (
     <div>
       <PageHeader title="Graduation gowns" subtitle="Track gown orders, assign agents and manage pickup" />
+      {error && <Alert kind="error">{error}</Alert>}
       {orders.length === 0 ? (
         <EmptyState title="No gown orders yet" message="Orders will appear here once students request gowns." />
       ) : (
@@ -69,11 +73,7 @@ export default function AdminGowns() {
                   <p className="mt-0.5 text-xs text-brand-500">
                     {registration(o) ?? o.student?.phone ?? o.student_user_id} · Size {o.size} · {o.ceremony_date} · {o.pickup_location}
                   </p>
-                  {o.receipt_url && (
-                    <a href={o.receipt_url} target="_blank" rel="noreferrer" className="mt-1 inline-flex items-center gap-1 text-xs font-medium text-brand-700 underline">
-                      <FileText className="h-3.5 w-3.5" /> View PDF receipt
-                    </a>
-                  )}
+                  {o.receipt_url && <ReceiptLink value={o.receipt_url} />}
                   <p className="mt-0.5 flex items-center gap-1 text-xs text-brand-500">
                     <UserRound className="h-3.5 w-3.5" />
                     Agent: {o.agent?.full_name ?? 'Not assigned'}
@@ -122,5 +122,27 @@ export default function AdminGowns() {
         </div>
       )}
     </div>
+  )
+}
+
+function ReceiptLink({ value }: { value: string }) {
+  const [href, setHref] = useState<string | null>(null)
+
+  useEffect(() => {
+    let active = true
+    void signedDocUrl('student-documents', value).then((url) => {
+      if (active) setHref(url)
+    })
+    return () => {
+      active = false
+    }
+  }, [value])
+
+  if (!href) return null
+
+  return (
+    <a href={href} target="_blank" rel="noreferrer" className="mt-1 inline-flex items-center gap-1 text-xs font-medium text-brand-700 underline">
+      <FileText className="h-3.5 w-3.5" /> View PDF receipt
+    </a>
   )
 }

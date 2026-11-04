@@ -73,6 +73,7 @@ export interface ClearanceRequest {
     school?: string | null
     graduation_year?: number | null
     student_profiles?: {
+      registration_number?: string | null
       school?: string | null
       school_id?: string | null
       programme?: string | null

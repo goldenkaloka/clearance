@@ -73,6 +73,12 @@ export default function AdminSettings() {
     <div>
       <PageHeader title="Settings" subtitle="Configure the service" />
 
+      {msg && (
+        <div className="mb-4 max-w-xl">
+          <Alert kind={msg.kind}>{msg.text}</Alert>
+        </div>
+      )}
+
       <Card className="max-w-xl">
         <div className="mb-4 flex h-11 w-11 items-center justify-center rounded-xl bg-brand-50 text-brand-600">
           <Wallet className="h-6 w-6" />
@@ -126,7 +132,6 @@ export default function AdminSettings() {
           />
         </div>
         <Button onClick={() => void savePhone()} loading={savingPhone} className="mt-4">Save phone</Button>
-        {msg && <div className="mt-4"><Alert kind={msg.kind}>{msg.text}</Alert></div>}
       </Card>
 
       <Card className="mt-4 max-w-xl bg-slate-50">

@@ -2,8 +2,8 @@ import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { Search } from 'lucide-react'
 import { supabase } from '../../lib/supabase'
-import { Card, Badge, Input, PageHeader, EmptyState, Spinner, Select } from '../../components/ui'
-import { formatDateTime, requestStatusLabel } from '../../lib/utils'
+import { Card, Badge, Input, PageHeader, EmptyState, Spinner, Select, Alert } from '../../components/ui'
+import { formatDateTime, requestStatusLabel, friendlyDbError } from '../../lib/utils'
 import type { ClearanceRequest, School } from '../../lib/types'
 
 const STATUSES = [
@@ -24,6 +24,7 @@ export default function ClearanceRequests() {
   const [statusFilter, setStatusFilter] = useState('all')
   const [schoolFilter, setSchoolFilter] = useState('all')
   const [schools, setSchools] = useState<School[]>([])
+  const [error, setError] = useState<string | null>(null)
 
   useEffect(() => {
     supabase
@@ -43,7 +44,9 @@ export default function ClearanceRequests() {
 
     if (statusFilter !== 'all') query = query.eq('status', statusFilter)
 
-    query.then(({ data }) => {
+    query.then(({ data, error: queryError }) => {
+      if (queryError) setError(friendlyDbError(queryError, 'Could not load requests.'))
+      else setError(null)
       let rows = (data ?? []) as ClearanceRequest[]
       if (schoolFilter !== 'all') {
         rows = rows.filter((r) => r.student?.student_profiles?.[0]?.school_id === schoolFilter)
@@ -67,6 +70,8 @@ export default function ClearanceRequests() {
   return (
     <div className="space-y-4">
       <PageHeader title="Requests" subtitle="Search, filter and manage clearance requests" />
+
+      {error && <Alert kind="error">{error}</Alert>}
 
       <div className="flex flex-col gap-3 md:flex-row">
         <div className="relative flex-1">

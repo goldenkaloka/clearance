@@ -6,7 +6,8 @@ import { supabase } from '../../lib/supabase'
 import type { ClearanceTask, Evidence } from '../../lib/types'
 import { Button, Card, Badge, Input, Textarea, Alert, Spinner, SectionHeader } from '../../components/ui'
 import EvidenceList from '../../components/EvidenceList'
-import { formatDate, normalizeWhatsApp } from '../../lib/utils'
+import { formatDate, normalizeWhatsApp, friendlyDbError } from '../../lib/utils'
+import { signedDocUrl } from '../../lib/storage'
 
 interface TaskDetail extends ClearanceTask {
   stage?: { id: string; name: string; order: number }
@@ -30,25 +31,59 @@ export default function AgentTaskDetail() {
   const [actionNote, setActionNote] = useState('')
   const [file, setFile] = useState<File | null>(null)
   const [busy, setBusy] = useState(false)
+  const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
+  const [passportHref, setPassportHref] = useState<string | null>(null)
+
+  const passportSource = task?.request?.passport_photo_url
+
+  useEffect(() => {
+    let active = true
+    if (!passportSource) {
+      setPassportHref(null)
+      return
+    }
+    void signedDocUrl('student-documents', passportSource).then((url) => {
+      if (active) setPassportHref(url)
+    })
+    return () => {
+      active = false
+    }
+  }, [passportSource])
 
   async function load() {
     if (!taskId) return
-    const { data } = await supabase
+    const { data, error: taskError } = await supabase
       .from('clearance_tasks')
       .select('*, stage:clearance_stages(id, name, "order"), request:clearance_requests(request_number, status, priority, service_fee, passport_photo_url, current_note, student:profiles!clearance_requests_student_user_id_fkey(full_name, phone))')
       .eq('id', taskId)
       .maybeSingle()
+    if (taskError) setError(friendlyDbError(taskError, 'Could not load this task.'))
     setTask(data as TaskDetail | null)
     const { data: ev } = await supabase.from('evidence').select('*').eq('task_id', taskId).order('created_at', { ascending: false })
     setEvidence((ev ?? []) as Evidence[])
+    setLoading(false)
   }
 
   useEffect(() => {
     void load()
   }, [taskId])
 
-  if (!task) return <Spinner />
+  if (loading) return <Spinner />
+
+  if (!task) {
+    return (
+      <div className="mx-auto max-w-md">
+        <Card className="text-center">
+          <p className="font-semibold text-slate-900">Task not found</p>
+          <p className="mt-1 text-sm text-slate-500">It may have been reassigned or removed.</p>
+          <Link to="/agent" className="mt-4 inline-block text-sm font-medium text-brand-600">
+            Back to tasks
+          </Link>
+        </Card>
+      </div>
+    )
+  }
 
   const t = task
 
@@ -218,12 +253,12 @@ export default function AgentTaskDetail() {
             )}
           </Card>
 
-          {task.request?.passport_photo_url && (
+          {passportHref && (
             <Card>
               <SectionHeader title="Passport photo" subtitle="Download to attach to physical form" />
-              <img src={task.request.passport_photo_url} alt="Passport" className="mx-auto h-56 w-44 rounded-lg border border-brand-100 object-cover" />
+              <img src={passportHref} alt="Passport" className="mx-auto h-56 w-44 rounded-lg border border-brand-100 object-cover" />
               <a
-                href={task.request.passport_photo_url}
+                href={passportHref}
                 download
                 target="_blank"
                 rel="noreferrer"

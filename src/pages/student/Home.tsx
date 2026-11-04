@@ -35,7 +35,14 @@ export default function StudentHome() {
     const req = (data?.[0] as RequestWithTasks | undefined) ?? null
     setRequest(req)
     if (req) {
-      const { data: p } = await supabase.from('payments').select('*').eq('request_id', req.id).limit(1)
+      const { data: p } = await supabase
+        .from('payments')
+        .select('*')
+        .eq('request_id', req.id)
+        .eq('kind', 'service_fee')
+        .not('transaction_reference', 'is', null)
+        .order('created_at', { ascending: false })
+        .limit(1)
       setPayment((p?.[0] as Payment | undefined) ?? null)
       const { data: ev } = await supabase
         .from('evidence')
@@ -84,6 +91,12 @@ export default function StudentHome() {
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [payment?.id, payment?.status])
+
+  const paymentLabel = payment
+    ? payment.status
+    : request?.status === 'payment_pending'
+      ? 'not started'
+      : request?.status.replace(/_/g, ' ')
 
   const actionTask = request?.clearance_tasks.find((t) => t.status === 'action_required')
   const doneCount = request?.clearance_tasks.filter((t) => t.status === 'completed').length ?? 0
@@ -263,7 +276,7 @@ export default function StudentHome() {
               </div>
               <div className="flex items-center justify-between">
                 <span className="text-slate-500">Status</span>
-                <span className="font-semibold capitalize text-slate-900">{payment?.status ?? request.status.replace(/_/g, ' ')}</span>
+                <span className="font-semibold capitalize text-slate-900">{paymentLabel}</span>
               </div>
               {payment?.transaction_reference && (
                 <div className="flex items-center justify-between">

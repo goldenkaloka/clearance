@@ -4,8 +4,8 @@ import { Shirt, PackageCheck, CheckCheck, Phone } from 'lucide-react'
 import { useAuth } from '../../context/AuthContext'
 import { supabase } from '../../lib/supabase'
 import type { ClearanceTask, GownOrder } from '../../lib/types'
-import { Badge, Card, Button, EmptyState, Spinner } from '../../components/ui'
-import { normalizeWhatsApp } from '../../lib/utils'
+import { Badge, Card, Button, EmptyState, Spinner, Alert } from '../../components/ui'
+import { normalizeWhatsApp, friendlyDbError } from '../../lib/utils'
 import { formatDateTime } from '../../lib/utils'
 import { useGownStatus } from '../../hooks/useGownStatus'
 
@@ -27,6 +27,7 @@ export default function AgentHome() {
   const [gowns, setGowns] = useState<GownOrder[]>([])
   const [filter, setFilter] = useState<(typeof FILTERS)[number]>('all')
   const [loading, setLoading] = useState(true)
+  const [error, setError] = useState<string | null>(null)
   const { busyId: busyGownId, updateStatus } = useGownStatus(() => {
     // reload gowns after status change
     if (!profile) return
@@ -40,29 +41,33 @@ export default function AgentHome() {
 
   useEffect(() => {
     if (!profile) return
-    const load = () => {
-      supabase
-        .from('clearance_tasks')
-        .select('*, stage:clearance_stages(id, name, "order"), request:clearance_requests(request_number, status, priority, student_user_id, student:profiles!clearance_requests_student_user_id_fkey(full_name))')
-        .eq('agent_id', profile.id)
-        .order('updated_at', { ascending: false })
-        .then(({ data }) => setTasks((data ?? []) as AgentTask[]))
+    const load = async () => {
+      const [taskResult, gownResult] = await Promise.all([
+        supabase
+          .from('clearance_tasks')
+          .select('*, stage:clearance_stages(id, name, "order"), request:clearance_requests(request_number, status, priority, student_user_id, student:profiles!clearance_requests_student_user_id_fkey(full_name))')
+          .eq('agent_id', profile.id)
+          .order('updated_at', { ascending: false }),
+        supabase
+          .from('gown_orders')
+          .select('*, student:profiles!gown_orders_student_user_id_fkey(student_profiles(*), phone)')
+          .eq('agent_id', profile.id)
+          .order('updated_at', { ascending: false }),
+      ])
 
-      supabase
-        .from('gown_orders')
-        .select('*, student:profiles!gown_orders_student_user_id_fkey(student_profiles(*), phone)')
-        .eq('agent_id', profile.id)
-        .order('updated_at', { ascending: false })
-        .then(({ data }) => setGowns((data ?? []) as GownOrder[]))
-
+      const failure = taskResult.error ?? gownResult.error
+      if (failure) setError(friendlyDbError(failure, 'Could not load your tasks.'))
+      else setError(null)
+      setTasks((taskResult.data ?? []) as AgentTask[])
+      setGowns((gownResult.data ?? []) as GownOrder[])
       setLoading(false)
     }
-    load()
+    void load()
 
     const sub = supabase
       .channel('agent-work')
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'clearance_tasks', filter: `agent_id=eq.${profile.id}` }, () => load())
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'gown_orders', filter: `agent_id=eq.${profile.id}` }, () => load())
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'clearance_tasks', filter: `agent_id=eq.${profile.id}` }, () => void load())
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'gown_orders', filter: `agent_id=eq.${profile.id}` }, () => void load())
       .subscribe()
     return () => {
       sub.unsubscribe()
@@ -90,6 +95,7 @@ export default function AgentHome() {
 
   return (
     <div className="space-y-6">
+      {error && <Alert kind="error">{error}</Alert>}
       <div className="flex flex-wrap items-end justify-between gap-2">
         <div>
           <h1 className="text-xl font-bold text-slate-900">My tasks</h1>

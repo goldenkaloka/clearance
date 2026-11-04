@@ -1,8 +1,13 @@
 import { createClient } from '@supabase/supabase-js'
 
-const URL = 'https://umhrxmmifvjmwlgowxyy.supabase.co'
-const ANON = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InVtaHJ4bW1pZnZqbXdsZ293eHl5Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODcxNTUwODcsImV4cCI6MjEwMjczMTA4N30.Ksi3YuDC9K5ox94HIyyOwLsJ5c0IiV8YVIvlRq2C3XM'
-const PASSWORD = 'Demo@1234'
+const URL = process.env.SUPABASE_URL ?? process.env.VITE_SUPABASE_URL
+const ANON = process.env.SUPABASE_ANON_KEY ?? process.env.VITE_SUPABASE_ANON_KEY
+const PASSWORD = process.env.E2E_PASSWORD
+
+if (!URL || !ANON || !PASSWORD) {
+  console.error('Set SUPABASE_URL, SUPABASE_ANON_KEY and E2E_PASSWORD (or run with --env-file=.env plus E2E_PASSWORD).')
+  process.exit(1)
+}
 
 let pass = 0
 let fail = 0
@@ -37,8 +42,6 @@ if (uid) {
 
 console.log('2) NON-ADMIN cannot change roles')
 const amina = await login('amina@student.local')
-const golden = await login('golden@student.local')
-const me = (await createClient(URL, ANON).auth.getUser()) // placeholder
 const { data: goldenProf } = await (await login('admin@clearance.local')).from('profiles').select('id').eq('email', 'golden@student.local').single()
 const { error: blockErr } = await amina.rpc('update_user_role', { p_user_id: goldenProf.id, p_role: 'admin' })
 check('student calling update_user_role is rejected', !!blockErr, blockErr?.message)

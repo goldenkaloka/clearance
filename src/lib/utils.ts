@@ -50,6 +50,21 @@ export function clearanceFeeBreakdown(total: number | null | undefined): FeeLine
   return [{ label: 'Service assistance', amount: Math.max(0, t - extras) }, ...CLEARANCE_FEE_ADDONS]
 }
 
+export interface PaymentLike {
+  status?: string | null
+  transaction_reference?: string | null
+}
+
+/*
+ * A payment only counts once the gateway has given it a reference. Some
+ * newer requests carry a placeholder pending row before the student taps
+ * Pay; those must not look like an in-flight payment.
+ */
+export function isRealPayment(payment: PaymentLike | null | undefined): boolean {
+  if (!payment) return false
+  return Boolean(payment.transaction_reference) || payment.status === 'paid' || payment.status === 'refunded'
+}
+
 export const REGALIA_CATEGORIES = ['gown', 'sash', 'suit', 'shoes'] as const
 
 export function regaliaLabel(category: string): string {
@@ -142,6 +157,9 @@ export const statusColor: Record<string, string> = {
   paid: 'bg-emerald-100 text-emerald-700',
   ready_for_pickup: 'bg-gold-100 text-gold-700',
   collected: 'bg-slate-200 text-slate-600',
+  processing: 'bg-sky-100 text-sky-700',
+  refunded: 'bg-rose-100 text-rose-700',
+  expired: 'bg-slate-200 text-slate-600',
 }
 
 export const STEP_ORDER: Record<RequestStatus, number> = {

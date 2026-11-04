@@ -2,8 +2,8 @@ import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { Activity, CheckCircle2, AlertTriangle, Hourglass, Wallet, FileText, ArrowRight } from 'lucide-react'
 import { supabase } from '../../lib/supabase'
-import { Card, Spinner, Badge, PageHeader, Stat, SectionHeader } from '../../components/ui'
-import { formatTZS, formatDateTime } from '../../lib/utils'
+import { Card, Spinner, Badge, PageHeader, Stat, SectionHeader, Alert } from '../../components/ui'
+import { formatTZS, formatDateTime, friendlyDbError } from '../../lib/utils'
 import type { ClearanceRequest } from '../../lib/types'
 
 interface Summary {
@@ -19,18 +19,36 @@ interface Summary {
 export default function AdminDashboard() {
   const [summary, setSummary] = useState<Summary | null>(null)
   const [recent, setRecent] = useState<ClearanceRequest[]>([])
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState<string | null>(null)
 
   useEffect(() => {
-    supabase.rpc('dashboard_summary').then(({ data }) => setSummary(data as Summary | null))
-    supabase
-      .from('clearance_requests')
-      .select('*, student:profiles!clearance_requests_student_user_id_fkey(full_name)')
-      .order('created_at', { ascending: false })
-      .limit(6)
-      .then(({ data }) => setRecent((data ?? []) as ClearanceRequest[]))
+    Promise.all([
+      supabase.rpc('dashboard_summary'),
+      supabase
+        .from('clearance_requests')
+        .select('*, student:profiles!clearance_requests_student_user_id_fkey(full_name)')
+        .order('created_at', { ascending: false })
+        .limit(6),
+    ]).then(([summaryResult, recentResult]) => {
+      const failure = summaryResult.error ?? recentResult.error
+      if (failure) setError(friendlyDbError(failure, 'Could not load the dashboard.'))
+      setSummary((summaryResult.data as Summary | null) ?? null)
+      setRecent((recentResult.data ?? []) as ClearanceRequest[])
+      setLoading(false)
+    })
   }, [])
 
-  if (!summary) return <Spinner />
+  if (loading) return <Spinner />
+
+  if (!summary) {
+    return (
+      <div className="space-y-4">
+        <PageHeader title="Overview" subtitle="Operations at a glance" />
+        <Alert kind="error">{error ?? 'No summary is available right now. Refresh the page to try again.'}</Alert>
+      </div>
+    )
+  }
 
   return (
     <div className="space-y-6">
