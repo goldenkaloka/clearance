@@ -1,17 +1,16 @@
 import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { AlertTriangle, CheckCircle2, ListChecks, Loader2, Smartphone, Wallet } from 'lucide-react'
+import { CheckCircle2, Smartphone } from 'lucide-react'
 import { useAuth } from '../../context/AuthContext'
 import { supabase } from '../../lib/supabase'
 import { useToast, extractFunctionsError } from '../../context/ToastContext'
-import { Alert, Badge, Button, Card, Input, Select, SectionHeader, Spinner } from '../../components/ui'
+import { Alert, Badge, Button, Card, Input, Select } from '../../components/ui'
 import {
   formatTZS,
   normalizeTzPhone,
   isValidTzPhone,
   friendlyDbError,
   friendlyPaymentError,
-  clearanceFeeBreakdown,
 } from '../../lib/utils'
 import { useSchools } from '../../hooks/useSchools'
 
@@ -402,7 +401,9 @@ export default function StudentApply() {
     }
   }
 
-  if (loading) return <Spinner />
+  if (loading) {
+    return <Card className="mx-auto max-w-md text-center text-sm text-brand-500">Loading…</Card>
+  }
 
   if (activeRequest) {
     return (
@@ -424,36 +425,18 @@ export default function StudentApply() {
   }
 
   return (
-    <div className="mx-auto max-w-2xl space-y-4">
-      <Card className="!p-4">
-        <div className="flex items-center justify-center gap-3 text-sm font-semibold">
-          <Step index={1} label="Details" done={Boolean(request)} active={!request} />
-          <span className={`h-0.5 w-8 rounded ${request ? 'bg-emerald-500' : 'bg-slate-200'}`} />
-          <Step index={2} label="Payment" done={paid} active={Boolean(request) && !paid} />
-        </div>
-      </Card>
-
+    <div className="mx-auto max-w-md">
       {!request ? (
         <Card>
-          <Alert kind="info">
-            This is a <b>private assistance service</b>. We are not affiliated with Ardhi University, and final
-            clearance approval rests with the university offices.
-          </Alert>
-
           {error && (
             <div className="mt-3">
               <Alert kind="error">{error}</Alert>
             </div>
           )}
 
-          <div className="mt-4">
-            <SectionHeader
-              title="Student details"
-              subtitle="We need these to identify you with the university offices"
-            />
-          </div>
+          <h2 className="text-lg font-medium text-brand-900">Clearance application</h2>
 
-          <form onSubmit={submitForm} className="space-y-4">
+          <form onSubmit={submitForm} className="mt-4 space-y-4">
             <Input
               label="Registration number"
               value={regNumber}
@@ -549,165 +532,76 @@ export default function StudentApply() {
               )}
             </div>
 
-            <Button type="submit" loading={submitting || uploadingPassport} variant="accent" className="w-full sm:w-auto">
+            <Button type="submit" loading={submitting || uploadingPassport} className="w-full">
               Continue to payment{fee ? ` — ${formatTZS(fee)}` : ''}
             </Button>
           </form>
+
+          <p className="mt-3 text-xs text-brand-500">
+            Private assistance service — not affiliated with Ardhi University. Final approval rests with the
+            university.
+          </p>
         </Card>
       ) : paid ? (
         <Card className="text-center">
-          <span className="mx-auto flex h-16 w-16 items-center justify-center rounded-full bg-emerald-500">
-            <CheckCircle2 className="h-8 w-8 text-white" />
-          </span>
-          <h2 className="mt-3 text-lg font-bold text-emerald-900">Payment received</h2>
+          <CheckCircle2 className="mx-auto mb-2 h-10 w-10 text-emerald-500" />
+          <h2 className="text-lg font-bold text-emerald-900">Payment received</h2>
           <p className="mt-1 text-sm text-emerald-700">
-            Your clearance request <span className="font-mono font-semibold">{request.number}</span> is being
-            activated.
+            Request <span className="font-mono font-semibold">{request.number}</span> is being activated.
           </p>
-          <Button className="mt-4 w-full sm:w-auto" onClick={() => navigate('/student')}>
+          <Button className="mt-4 w-full" onClick={() => navigate('/student')}>
             Go to dashboard
           </Button>
         </Card>
       ) : (
         <Card>
-          <div className="flex flex-wrap items-start justify-between gap-3">
-            <SectionHeader
-              title="Mobile money payment"
-              subtitle={fee ? `Pay ${formatTZS(fee)} via mobile money` : 'Mobile money payment'}
-            />
-            <PayPill state={payState} />
+          <div className="flex items-baseline justify-between gap-3">
+            <h2 className="text-lg font-medium text-brand-900">Payment</h2>
+            <span className="font-mono text-xs text-brand-500">{request.number}</span>
           </div>
-
-          <div className="mb-4 flex items-center justify-between gap-3 rounded-xl bg-brand-50 px-4 py-2.5 text-sm">
-            <span className="text-brand-500">Your request</span>
-            <span className="font-mono font-bold text-brand-900">{request.number}</span>
-          </div>
-
-          <div className="mb-4 rounded-xl bg-brand-50 px-4 py-3 text-sm">
-            <div className="mb-2 flex items-center gap-2 font-medium text-brand-700">
-              <Wallet className="h-4 w-4" /> Fee breakdown
-            </div>
-            <dl className="space-y-1.5">
-              {fee !== null &&
-                clearanceFeeBreakdown(fee).map((line) => (
-                  <div key={line.label} className="flex items-center justify-between gap-3">
-                    <dt className="text-slate-600">{line.label}</dt>
-                    <dd className="font-semibold text-slate-900">{formatTZS(line.amount)}</dd>
-                  </div>
-                ))}
-            </dl>
-            <div className="mt-2 flex items-center justify-between gap-3 border-t border-brand-100 pt-2">
-              <span className="font-semibold text-brand-700">Total</span>
-              <span className="text-lg font-extrabold text-brand-900">{fee !== null ? formatTZS(fee) : '…'}</span>
-            </div>
-          </div>
-
-          <div className="mb-4 overflow-hidden rounded-xl border border-brand-100">
-            <div className="flex items-center gap-2 border-b border-brand-100 bg-brand-50 px-4 py-2.5 text-xs font-semibold uppercase tracking-wider text-brand-500">
-              <ListChecks className="h-4 w-4" /> Before you pay
-            </div>
-            <ul className="space-y-2.5 px-4 py-3 text-sm leading-relaxed text-slate-600">
-              <li className="flex items-start gap-2 rounded-lg bg-rose-50 px-2.5 py-2 text-rose-800">
-                <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-rose-500" />
-                <span>
-                  <b>M-Pesa is not available.</b>
-                </span>
-              </li>
-              <li className="flex items-start gap-2">
-                <Wallet className="mt-0.5 h-4 w-4 shrink-0 text-brand-400" />
-                <span>
-                  Make sure the balance is at least{' '}
-                  <b className="text-yellow-800">{formatTZS((fee ?? 0) + 1500)}</b> to cover network charges.
-                </span>
-              </li>
-            </ul>
-          </div>
+          <p className="mt-1 text-sm text-slate-500">
+            {fee !== null ? `${formatTZS(fee)} via mobile money` : 'Mobile money payment'}
+          </p>
 
           {error && (
-            <div className="mb-4">
+            <div className="mt-3">
               <Alert kind="error">{error}</Alert>
             </div>
           )}
 
           {!error && info && (
-            <div className="mb-4">
+            <div className="mt-3">
               <Alert kind={payState === 'failed' ? 'warning' : 'info'}>{info}</Alert>
             </div>
           )}
 
-          {payState === 'waiting' && (
-            <div className="mb-4 flex items-start gap-2.5 rounded-xl border border-brand-200 bg-white px-3.5 py-3 text-sm text-brand-800">
-              <Loader2 className="mt-0.5 h-4 w-4 shrink-0 animate-spin text-gold-600" />
-              <p>Confirm the prompt on your phone — this page updates automatically once it is approved.</p>
-            </div>
-          )}
-
           {payState === 'failed' && !error && !info && (
-            <div className="mb-4">
-              <Alert kind="warning">
-                The last payment was not confirmed. You can send a new prompt with the same or a different number.
-              </Alert>
+            <div className="mt-3">
+              <Alert kind="warning">The last payment was not confirmed. Send a new prompt.</Alert>
             </div>
           )}
 
-          <div className="space-y-4">
+          <div className="mt-4 space-y-4">
             <Input
-              label="Pay with phone number"
+              label="Phone number"
               type="tel"
               value={payPhone}
               onChange={(e) => setPayPhone(e.target.value)}
               placeholder="07XX XXX XXX"
-              hint="Enter the number that should receive the USSD prompt."
               required
             />
 
-            <Button onClick={() => void pay()} loading={paying} variant="success" className="w-full sm:w-auto">
-              {payState === 'waiting' ? 'Send payment prompt again' : fee !== null ? `Pay ${formatTZS(fee)}` : 'Pay service fee'}
+            <Button onClick={() => void pay()} loading={paying} className="w-full">
+              {payState === 'waiting' ? 'Send prompt again' : fee !== null ? `Pay ${formatTZS(fee)}` : 'Pay service fee'}
             </Button>
 
-            <p className="text-xs text-slate-400">
-              You will receive a mobile-money prompt on the number above. Approve it with your mobile-money PIN.
+            <p className="text-xs text-brand-500">
+              Approve the prompt with your mobile-money PIN. M-Pesa is not available; keep at least{' '}
+              {formatTZS((fee ?? 0) + 1500)} available for network charges.
             </p>
           </div>
         </Card>
       )}
     </div>
-  )
-}
-
-function Step({ index, label, done, active }: { index: number; label: string; done: boolean; active: boolean }) {
-  return (
-    <span className="flex items-center gap-2">
-      <span
-        className={`flex h-7 w-7 items-center justify-center rounded-full text-xs font-bold ${
-          done ? 'bg-emerald-500 text-white' : active ? 'bg-brand-600 text-white' : 'bg-slate-100 text-slate-400'
-        }`}
-      >
-        {done ? <CheckCircle2 className="h-4 w-4" /> : index}
-      </span>
-      <span className={active || done ? 'text-slate-900' : 'text-slate-400'}>{label}</span>
-    </span>
-  )
-}
-
-function PayPill({ state }: { state: PayState }) {
-  if (state === 'waiting') {
-    return (
-      <span className="inline-flex items-center gap-1.5 rounded-full bg-amber-100 px-3 py-1 text-xs font-semibold text-amber-800">
-        <span className="h-2 w-2 rounded-full bg-amber-500" /> Waiting for confirmation
-      </span>
-    )
-  }
-  if (state === 'failed') {
-    return (
-      <span className="inline-flex items-center gap-1.5 rounded-full bg-rose-100 px-3 py-1 text-xs font-semibold text-rose-700">
-        <AlertTriangle className="h-3.5 w-3.5" /> Not confirmed
-      </span>
-    )
-  }
-  return (
-    <span className="inline-flex items-center gap-1.5 rounded-full bg-slate-100 px-3 py-1 text-xs font-semibold text-slate-500">
-      Ready to pay
-    </span>
   )
 }

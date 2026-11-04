@@ -108,7 +108,7 @@ export default function NotificationsPage() {
 
   if (loading) {
     return (
-      <div className="page-in mx-auto max-w-3xl">
+      <div className="mx-auto max-w-3xl">
         <div className="mb-6">
           <div className="h-7 w-48 animate-pulse rounded bg-brand-100" />
           <div className="mt-2 h-4 w-32 animate-pulse rounded bg-brand-50" />
@@ -119,7 +119,7 @@ export default function NotificationsPage() {
   }
 
   return (
-    <div className="page-in mx-auto max-w-3xl">
+    <div className="mx-auto max-w-3xl">
       {/* header */}
       <div className="mb-6">
         <div className="flex items-start justify-between gap-4">

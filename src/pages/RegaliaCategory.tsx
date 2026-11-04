@@ -53,7 +53,7 @@ export default function RegaliaCategoryPage() {
   }, [cat])
 
   return (
-    <div className="page-in min-h-screen bg-white font-sans text-brand-900">
+    <div className="min-h-screen bg-white font-sans text-brand-900">
       <SiteNav mode="marketing" />
 
       {/* header */}

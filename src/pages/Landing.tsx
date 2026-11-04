@@ -45,7 +45,7 @@ export default function Landing() {
     'inline-flex items-center gap-2 rounded-full border border-black bg-black px-7 py-3 text-xs uppercase tracking-[0.2em] text-[#f8f8f8] transition-all duration-300 hover:bg-white hover:text-[#1a1a1a]'
 
   return (
-    <div className="page-in min-h-screen bg-white font-sans text-brand-900">
+    <div className="min-h-screen bg-white font-sans text-brand-900">
       <SiteNav mode="marketing" />
 
       {/* hero */}

@@ -1,5 +1,5 @@
 import { useEffect, useState, type ReactNode } from 'react'
-import { Link, NavLink, useLocation, useNavigate } from 'react-router-dom'
+import { Link, NavLink, useNavigate } from 'react-router-dom'
 import { Bell, Menu, X } from 'lucide-react'
 import { useAuth } from '../context/AuthContext'
 import { supabase } from '../lib/supabase'
@@ -321,7 +321,6 @@ export function SiteNav({ mode = 'app', nav = [], left }: { mode?: 'marketing' |
 function Shell({ children, nav }: { children: ReactNode; nav: NavItem[] }) {
   const { profile } = useAuth()
   const navigate = useNavigate()
-  const location = useLocation()
 
   if (!profile) {
     navigate('/', { replace: true })
@@ -331,7 +330,7 @@ function Shell({ children, nav }: { children: ReactNode; nav: NavItem[] }) {
   return (
     <div className="min-h-screen bg-white font-sans text-brand-900">
       <SiteNav mode="app" nav={nav} />
-      <main key={location.pathname} className="page-in mx-auto w-full max-w-7xl flex-1 px-5 py-8 sm:px-8 sm:py-10">{children}</main>
+      <main className="mx-auto w-full max-w-7xl flex-1 px-5 py-8 sm:px-8 sm:py-10">{children}</main>
     </div>
   )
 }
