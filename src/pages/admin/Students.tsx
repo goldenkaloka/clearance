@@ -2,7 +2,6 @@ import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { supabase } from '../../lib/supabase'
 import { Card, PageHeader, EmptyState, Spinner } from '../../components/ui'
-import RoleMenu from '../../components/RoleMenu'
 import { formatDate } from '../../lib/utils'
 import type { Profile } from '../../lib/types'
 
@@ -37,12 +36,9 @@ export default function AdminStudents() {
       <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
         {students.map((s) => (
           <Card key={s.id}>
-            <div className="flex items-start justify-between gap-2">
-              <div className="min-w-0">
-                <p className="truncate font-semibold text-slate-900">{s.full_name}</p>
-                <p className="truncate text-xs text-slate-400">{s.phone ?? s.email ?? '—'}</p>
-              </div>
-              <RoleMenu userId={s.id} role={s.role} onChanged={() => void load()} />
+            <div className="min-w-0">
+              <p className="truncate font-semibold text-slate-900">{s.full_name}</p>
+              <p className="truncate text-xs text-slate-400">{s.phone ?? s.email ?? '—'}</p>
             </div>
             <div className="mt-2 flex flex-wrap gap-1.5">
               {s.requests.length === 0 && <span className="text-xs text-slate-400">No requests</span>}

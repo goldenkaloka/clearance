@@ -81,7 +81,7 @@ export default function AuthPage() {
           <p className="lux-label text-brand-500">Ardhi University</p>
           <h1 className="lv-logo mt-2 text-3xl text-brand-900">Finalists</h1>
           <p className="mt-2 text-sm text-brand-500">
-            Let us handle your graduation clearance while you track every step.
+            Submit your clearance request and track every step.
           </p>
         </div>
 
@@ -107,23 +107,21 @@ export default function AuthPage() {
 
           <form onSubmit={submit} className="space-y-4">
             {mode === 'register' && (
-              <>
-                <label className="block">
-                  <span className="mb-1.5 block text-sm font-normal text-brand-800">Full name</span>
-                  <div className="relative">
-                    <span className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-brand-300">
-                      <GraduationCap className="h-4 w-4" />
-                    </span>
-                    <input
-                      value={fullName}
-                      onChange={(e) => setFullName(e.target.value)}
-                      placeholder="e.g. Golden Kaloka"
-                      required
-                      className="h-12 w-full rounded border border-brand-200 bg-white py-3 pl-11 pr-4 text-sm tracking-[0.025em] outline-none transition focus:border-brand-900 focus:ring-1 focus:ring-brand-900"
-                    />
-                  </div>
-                </label>
-              </>
+              <label className="block">
+                <span className="mb-1.5 block text-sm font-normal text-brand-800">Full name</span>
+                <div className="relative">
+                  <span className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-brand-300">
+                    <GraduationCap className="h-4 w-4" />
+                  </span>
+                  <input
+                    value={fullName}
+                    onChange={(e) => setFullName(e.target.value)}
+                    placeholder="e.g. Golden Kaloka"
+                    required
+                    className="h-12 w-full rounded border border-brand-200 bg-white py-3 pl-11 pr-4 text-sm tracking-[0.025em] outline-none transition focus:border-brand-900 focus:ring-1 focus:ring-brand-900"
+                  />
+                </div>
+              </label>
             )}
 
             <label className="block">
@@ -158,7 +156,7 @@ export default function AuthPage() {
                     className="h-12 w-full rounded border border-brand-200 bg-white py-3 pl-11 pr-4 text-sm tracking-[0.025em] outline-none transition focus:border-brand-900 focus:ring-1 focus:ring-brand-900"
                   />
                 </div>
-                <span className="mt-1 block text-xs text-brand-500">Used for payment confirmation and SMS updates</span>
+                <span className="mt-1 block text-xs text-brand-500">Used for SMS updates on your clearance</span>
               </label>
             )}
 

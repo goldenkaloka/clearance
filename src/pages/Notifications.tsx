@@ -184,7 +184,7 @@ export default function NotificationsPage() {
           <p className="mx-auto mt-1 max-w-sm text-sm leading-relaxed text-brand-500">
             {filter === 'unread'
               ? 'Everything is read. New updates about your clearance and orders will appear here.'
-              : 'Updates about your clearance and gown orders will appear here once there is activity.'}
+              : 'Updates about your clearance will appear here once there is activity.'}
           </p>
         </div>
       ) : (

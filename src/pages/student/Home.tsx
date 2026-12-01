@@ -1,10 +1,10 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { AlertTriangle, ArrowRight, BadgeCheck, CreditCard, Rocket } from 'lucide-react'
+import { AlertTriangle, ArrowRight, BadgeCheck, Rocket } from 'lucide-react'
 import { useAuth } from '../../context/AuthContext'
 import { supabase } from '../../lib/supabase'
-import type { ClearanceRequest, ClearanceTask, Payment, Evidence } from '../../lib/types'
-import { formatTZS, formatDateTime, STEP_ORDER, STEPS } from '../../lib/utils'
+import type { ClearanceRequest, ClearanceTask, Evidence } from '../../lib/types'
+import { formatDateTime, STEP_ORDER, STEPS } from '../../lib/utils'
 import { Card, Badge, Spinner, Button, Alert, Modal, Input, ProgressBar, SectionHeader } from '../../components/ui'
 import { StageTimeline } from '../../components/StageTimeline'
 import EvidenceList from '../../components/EvidenceList'
@@ -16,7 +16,6 @@ interface RequestWithTasks extends ClearanceRequest {
 export default function StudentHome() {
   const { profile } = useAuth()
   const [request, setRequest] = useState<RequestWithTasks | null>(null)
-  const [payment, setPayment] = useState<Payment | null>(null)
   const [evidence, setEvidence] = useState<Evidence[]>([])
   const [loading, setLoading] = useState(true)
   const [resolving, setResolving] = useState<ClearanceTask | null>(null)
@@ -35,15 +34,6 @@ export default function StudentHome() {
     const req = (data?.[0] as RequestWithTasks | undefined) ?? null
     setRequest(req)
     if (req) {
-      const { data: p } = await supabase
-        .from('payments')
-        .select('*')
-        .eq('request_id', req.id)
-        .eq('kind', 'service_fee')
-        .not('transaction_reference', 'is', null)
-        .order('created_at', { ascending: false })
-        .limit(1)
-      setPayment((p?.[0] as Payment | undefined) ?? null)
       const { data: ev } = await supabase
         .from('evidence')
         .select('*, task:clearance_tasks!inner(request_id)')
@@ -51,7 +41,6 @@ export default function StudentHome() {
         .order('created_at', { ascending: false })
       setEvidence((ev ?? []).filter((e) => e.uploaded_by !== profile.id) as Evidence[])
     } else {
-      setPayment(null)
       setEvidence([])
     }
     setLoading(false)
@@ -61,42 +50,6 @@ export default function StudentHome() {
     void load()
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [profile])
-
-  useEffect(() => {
-    if (!payment || (payment.status !== 'pending' && payment.status !== 'processing')) return
-    const paymentId = payment.id
-    let active = true
-    let attempts = 0
-    async function sync() {
-      if (!active) return
-      const { data } = await supabase.functions.invoke<{ status?: string }>('payment-status', {
-        body: { payment_id: paymentId },
-      })
-      if (!active) return
-      if (data?.status === 'paid' || data?.status === 'failed') {
-        await load()
-      }
-    }
-    const interval = window.setInterval(() => {
-      attempts += 1
-      if (attempts >= 40) {
-        window.clearInterval(interval)
-        return
-      }
-      void sync()
-    }, 4000)
-    return () => {
-      active = false
-      window.clearInterval(interval)
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [payment?.id, payment?.status])
-
-  const paymentLabel = payment
-    ? payment.status
-    : request?.status === 'payment_pending'
-      ? 'not started'
-      : request?.status.replace(/_/g, ' ')
 
   const actionTask = request?.clearance_tasks.find((t) => t.status === 'action_required')
   const doneCount = request?.clearance_tasks.filter((t) => t.status === 'completed').length ?? 0
@@ -155,7 +108,7 @@ export default function StudentHome() {
             <p className="lux-label text-gold-400">Ardhi University</p>
             <h2 className="lv-logo mt-2 text-2xl">Finalists</h2>
             <p className="mx-auto mt-2 max-w-md text-sm text-[#b4b4b4]">
-              Submit your details, pay, and let our team handle the clearance offices while you track every step.
+              Submit your details and let our team handle the clearance offices while you track every step.
             </p>
           </div>
           <div className="p-6 text-center">
@@ -246,52 +199,22 @@ export default function StudentHome() {
           <Card>
             <SectionHeader title="Current activity" />
             <p className="text-sm text-slate-600">
-              {request.status === 'payment_pending'
-                ? 'Awaiting your payment to begin.'
-                : request.status === 'completed'
-                  ? 'Your clearance is complete. Well done! 🎓'
-                  : request.current_note || 'Our team is working on your clearance. Check back soon.'}
+              {request.status === 'completed'
+                ? 'Your clearance is complete. Well done! 🎓'
+                : request.current_note || 'Our team is working on your clearance. Check back soon.'}
             </p>
             <p className="mt-2 text-xs text-slate-400">Last updated: {formatDateTime(request.updated_at)}</p>
           </Card>
 
           {evidence.length > 0 && (
             <Card>
-              <SectionHeader title="Proof from your agent" subtitle="Photos of completed stages so you can follow along" />
+              <SectionHeader title="Proof from your team" subtitle="Photos of completed stages so you can follow along" />
               <EvidenceList items={evidence} />
             </Card>
           )}
         </div>
 
         <div className="space-y-4">
-          <Card>
-            <div className="mb-3 flex items-center gap-2">
-              <CreditCard className="h-5 w-5 text-brand-600" />
-              <h3 className="text-sm font-bold text-slate-900">Payment</h3>
-            </div>
-            <div className="space-y-2 text-sm">
-              <div className="flex items-center justify-between">
-                <span className="text-slate-500">Service fee</span>
-                <span className="font-semibold text-slate-900">{formatTZS(request.service_fee)}</span>
-              </div>
-              <div className="flex items-center justify-between">
-                <span className="text-slate-500">Status</span>
-                <span className="font-semibold capitalize text-slate-900">{paymentLabel}</span>
-              </div>
-              {payment?.transaction_reference && (
-                <div className="flex items-center justify-between">
-                  <span className="text-slate-500">Reference</span>
-                  <span className="font-mono text-xs text-slate-500">{payment.transaction_reference}</span>
-                </div>
-              )}
-            </div>
-            {request.status === 'payment_pending' && (
-              <Link to="/student/apply" className="mt-4 block">
-                <Button variant="success" className="w-full">Pay now</Button>
-              </Link>
-            )}
-          </Card>
-
           <Card className="bg-slate-50">
             <div className="flex items-start gap-2">
               <Rocket className="mt-0.5 h-4 w-4 shrink-0 text-brand-600" />

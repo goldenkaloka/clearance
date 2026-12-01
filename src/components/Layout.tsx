@@ -29,9 +29,7 @@ export function NotificationsBell() {
       .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'notifications', filter: `user_id=eq.${profile.id}` }, () => load())
       .subscribe()
 
-    return () => {
-      sub.unsubscribe()
-    }
+    return () => { sub.unsubscribe() }
   }, [profile])
 
   if (!profile) return null
@@ -58,37 +56,24 @@ interface NavItem {
 }
 
 const studentNav: NavItem[] = [
-  { to: '/', label: 'Home' },
   { to: '/student', label: 'Dashboard' },
   { to: '/student/apply', label: 'Apply' },
-  { to: '/student/gown', label: 'Gown' },
   { to: '/student/profile', label: 'Profile' },
 ]
 
-const agentNav: NavItem[] = [
-  { to: '/', label: 'Home' },
-  { to: '/agent', label: 'Tasks' },
-  { to: '/agent/profile', label: 'Profile' },
-]
-
 const adminNav: NavItem[] = [
-  { to: '/', label: 'Home' },
   { to: '/admin', label: 'Overview' },
   { to: '/admin/requests', label: 'Requests' },
-  { to: '/admin/agents', label: 'Agents' },
   { to: '/admin/students', label: 'Students' },
   { to: '/admin/stages', label: 'Stages' },
-  { to: '/admin/payments', label: 'Payments' },
-  { to: '/admin/gowns', label: 'Orders' },
-  { to: '/admin/regalia', label: 'Catalog' },
   { to: '/admin/settings', label: 'Settings' },
 ]
 
 function isRoot(to: string) {
-  return to === '/' || to === '/student' || to === '/agent' || to === '/admin'
+  return to === '/student' || to === '/admin'
 }
 
-export function SiteNav({ mode = 'app', nav = [], left }: { mode?: 'marketing' | 'app'; nav?: NavItem[]; left?: ReactNode }) {
+export function SiteNav({ nav = [] }: { nav?: NavItem[] }) {
   const { profile, signOut } = useAuth()
   const navigate = useNavigate()
   const [menuOpen, setMenuOpen] = useState(false)
@@ -102,18 +87,6 @@ export function SiteNav({ mode = 'app', nav = [], left }: { mode?: 'marketing' |
     navigate(dashboardFor(profile?.role))
   }
 
-  const mobileLinks: ({ to: string; label: string; anchor?: boolean })[] =
-    mode === 'marketing'
-      ? [
-          { to: '/', label: 'Home' },
-          { to: '#shop', label: 'Regalia', anchor: true },
-          { to: profile ? '/student/gown' : '/auth?next=%2Fstudent%2Fgown', label: 'Gown' },
-          { to: '/regalia/sash', label: 'Sashes' },
-          { to: '/regalia/suit', label: 'Suits' },
-          { to: '/regalia/shoes', label: 'Shoes' },
-        ]
-      : nav
-
   return (
     <header className="sticky top-0 z-50 border-b border-brand-100 bg-white">
       <div className="mx-auto grid max-w-7xl grid-cols-3 items-center px-5 py-4 sm:px-8">
@@ -126,29 +99,9 @@ export function SiteNav({ mode = 'app', nav = [], left }: { mode?: 'marketing' |
             <Menu className="h-5 w-5" />
           </button>
           <div className="hidden items-center gap-6 lg:flex">
-            {left ?? (mode === 'marketing' ? (
-              <>
-                <a href="#shop" className="text-[0.625rem] uppercase tracking-[0.0625rem] text-brand-500 transition-colors hover:text-brand-900">
-                  Regalia
-                </a>
-                <Link to={profile ? '/student/gown' : '/auth?next=%2Fstudent%2Fgown'} className="text-[0.625rem] uppercase tracking-[0.0625rem] text-brand-500 transition-colors hover:text-brand-900">
-                  Gown
-                </Link>
-                <Link to="/regalia/sash" className="text-[0.625rem] uppercase tracking-[0.0625rem] text-brand-500 transition-colors hover:text-brand-900">
-                  Sashes
-                </Link>
-                <Link to="/regalia/suit" className="text-[0.625rem] uppercase tracking-[0.0625rem] text-brand-500 transition-colors hover:text-brand-900">
-                  Suits
-                </Link>
-                <Link to="/regalia/shoes" className="text-[0.625rem] uppercase tracking-[0.0625rem] text-brand-500 transition-colors hover:text-brand-900">
-                  Shoes
-                </Link>
-              </>
-            ) : (
-              <Link to="/" className="text-[0.625rem] uppercase tracking-[0.0625rem] text-brand-500 transition-colors hover:text-brand-900">
-                Home
-              </Link>
-            ))}
+            <Link to="/" className="text-[0.625rem] uppercase tracking-[0.0625rem] text-brand-500 transition-colors hover:text-brand-900">
+              Home
+            </Link>
           </div>
         </nav>
 
@@ -159,7 +112,7 @@ export function SiteNav({ mode = 'app', nav = [], left }: { mode?: 'marketing' |
         </div>
 
         <div className="flex items-center justify-end gap-1.5">
-          {mode === 'app' && <NotificationsBell />}
+          <NotificationsBell />
           {profile ? (
             <div className="relative">
               <button
@@ -187,10 +140,7 @@ export function SiteNav({ mode = 'app', nav = [], left }: { mode?: 'marketing' |
                       My dashboard
                     </button>
                     <button
-                      onClick={() => {
-                        setMenuOpen(false)
-                        setConfirmSignOut(true)
-                      }}
+                      onClick={() => { setMenuOpen(false); setConfirmSignOut(true) }}
                       className="w-full rounded-xl px-3 py-2 text-left text-sm text-rose-600 transition-colors hover:bg-rose-50"
                     >
                       Sign out
@@ -210,7 +160,7 @@ export function SiteNav({ mode = 'app', nav = [], left }: { mode?: 'marketing' |
         </div>
       </div>
 
-      {mode === 'app' && nav.length > 0 && (
+      {nav.length > 0 && (
         <nav className="no-scrollbar hidden overflow-x-auto border-t border-brand-100 lg:block">
           <div className="mx-auto flex max-w-7xl items-center gap-7 px-5 sm:px-8">
             {nav.map((item) => (
@@ -231,7 +181,7 @@ export function SiteNav({ mode = 'app', nav = [], left }: { mode?: 'marketing' |
         </nav>
       )}
 
-      {/* Mobile menu */}
+      {/* Mobile drawer */}
       {navOpen && (
         <div className="fixed inset-0 z-[70] lg:hidden">
           <div className="absolute inset-0 bg-black/40" onClick={() => setNavOpen(false)} />
@@ -247,45 +197,35 @@ export function SiteNav({ mode = 'app', nav = [], left }: { mode?: 'marketing' |
               </button>
             </div>
             <nav className="flex-1 overflow-y-auto p-3">
-              {mobileLinks.map((l) =>
-                l.anchor ? (
-                  <a
-                    key={l.to}
-                    href={l.to}
-                    onClick={() => setNavOpen(false)}
-                    className="block border-b border-brand-100 py-4 text-[0.75rem] uppercase tracking-[0.1em] text-brand-800 transition-colors hover:text-brand-500"
-                  >
-                    {l.label}
-                  </a>
-                ) : (
-                  <Link
-                    key={l.to}
-                    to={l.to}
-                    onClick={() => setNavOpen(false)}
-                    className="block border-b border-brand-100 py-4 text-[0.75rem] uppercase tracking-[0.1em] text-brand-800 transition-colors hover:text-brand-500"
-                  >
-                    {l.label}
-                  </Link>
-                ),
-              )}
+              <Link
+                to="/"
+                onClick={() => setNavOpen(false)}
+                className="block border-b border-brand-100 py-4 text-[0.75rem] uppercase tracking-[0.1em] text-brand-800 transition-colors hover:text-brand-500"
+              >
+                Home
+              </Link>
+              {nav.map((l) => (
+                <Link
+                  key={l.to}
+                  to={l.to}
+                  onClick={() => setNavOpen(false)}
+                  className="block border-b border-brand-100 py-4 text-[0.75rem] uppercase tracking-[0.1em] text-brand-800 transition-colors hover:text-brand-500"
+                >
+                  {l.label}
+                </Link>
+              ))}
             </nav>
             <div className="border-t border-brand-100 p-3">
               {profile ? (
                 <button
-                  onClick={() => {
-                    setNavOpen(false)
-                    goAccount()
-                  }}
+                  onClick={() => { setNavOpen(false); goAccount() }}
                   className="w-full rounded-full border border-black bg-black px-5 py-3 text-[0.625rem] uppercase tracking-[0.2em] text-[#f8f8f8] transition-all duration-300 hover:bg-white hover:text-[#1a1a1a]"
                 >
                   My dashboard
                 </button>
               ) : (
                 <button
-                  onClick={() => {
-                    setNavOpen(false)
-                    navigate('/auth')
-                  }}
+                  onClick={() => { setNavOpen(false); navigate('/auth') }}
                   className="w-full rounded-full border border-black bg-black px-5 py-3 text-[0.625rem] uppercase tracking-[0.2em] text-[#f8f8f8] transition-all duration-300 hover:bg-white hover:text-[#1a1a1a]"
                 >
                   Sign in
@@ -305,10 +245,7 @@ export function SiteNav({ mode = 'app', nav = [], left }: { mode?: 'marketing' |
           <Button
             variant="danger"
             className="flex-1"
-            onClick={() => {
-              setConfirmSignOut(false)
-              void signOut()
-            }}
+            onClick={() => { setConfirmSignOut(false); void signOut() }}
           >
             Log out
           </Button>
@@ -329,16 +266,14 @@ function Shell({ children, nav }: { children: ReactNode; nav: NavItem[] }) {
 
   return (
     <div className="min-h-screen bg-white font-sans text-brand-900">
-      <SiteNav mode="app" nav={nav} />
+      <SiteNav nav={nav} />
       <main className="mx-auto w-full max-w-7xl flex-1 px-5 py-8 sm:px-8 sm:py-10">{children}</main>
     </div>
   )
 }
 
 export function AppShell({ children }: { children: ReactNode }) {
-  const { profile } = useAuth()
-  const nav = profile?.role === 'agent' ? agentNav : studentNav
-  return <Shell nav={nav}>{children}</Shell>
+  return <Shell nav={studentNav}>{children}</Shell>
 }
 
 export function AdminShell({ children }: { children: ReactNode }) {

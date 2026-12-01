@@ -3,9 +3,9 @@ import { Link, useParams } from 'react-router-dom'
 import { ArrowLeft } from 'lucide-react'
 import { supabase } from '../../lib/supabase'
 import { Button, Card, Badge, Textarea, Spinner, Alert, SectionHeader } from '../../components/ui'
-import { formatTZS, formatDateTime, formatDate, friendlyDbError } from '../../lib/utils'
+import { formatDateTime, formatDate, friendlyDbError } from '../../lib/utils'
 import { signedDocUrl } from '../../lib/storage'
-import type { ClearanceRequest, ClearanceTask, AuditLog, Payment, Profile, Evidence } from '../../lib/types'
+import type { ClearanceRequest, ClearanceTask, AuditLog, Evidence } from '../../lib/types'
 import { StageTimeline } from '../../components/StageTimeline'
 import EvidenceList from '../../components/EvidenceList'
 
@@ -16,11 +16,8 @@ interface DetailRequest extends ClearanceRequest {
 export default function AdminRequestDetail() {
   const { id } = useParams()
   const [request, setRequest] = useState<DetailRequest | null>(null)
-  const [agents, setAgents] = useState<Profile[]>([])
   const [audit, setAudit] = useState<AuditLog[]>([])
-  const [payment, setPayment] = useState<Payment | null>(null)
   const [evidence, setEvidence] = useState<Evidence[]>([])
-  const [selectedAgent, setSelectedAgent] = useState('')
   const [priority, setPriority] = useState<'normal' | 'high'>('normal')
   const [note, setNote] = useState('')
   const [busy, setBusy] = useState(false)
@@ -39,16 +36,14 @@ export default function AdminRequestDetail() {
     void signedDocUrl('student-documents', passportSource).then((url) => {
       if (active) setPassportHref(url)
     })
-    return () => {
-      active = false
-    }
+    return () => { active = false }
   }, [passportSource])
 
   async function load() {
     if (!id) return
     const { data, error: requestError } = await supabase
       .from('clearance_requests')
-      .select('*, student:profiles!clearance_requests_student_user_id_fkey(*, student_profiles(registration_number, programme)), agent:profiles!clearance_requests_assigned_agent_id_fkey(*), clearance_tasks(*, stage:clearance_stages(id, name, "order"))')
+      .select('*, student:profiles!clearance_requests_student_user_id_fkey(*, student_profiles(registration_number, programme)), clearance_tasks(*, stage:clearance_stages(id, name, "order"))')
       .eq('id', id)
       .maybeSingle()
     if (requestError) setError(friendlyDbError(requestError, 'Could not load this request.'))
@@ -57,15 +52,11 @@ export default function AdminRequestDetail() {
     setPriority(row?.priority ?? 'normal')
     setNote(row?.current_note ?? '')
 
-    const [{ data: agents }, { data: audit }, { data: payments }, { data: evidence }] = await Promise.all([
-      supabase.from('profiles').select('*').eq('role', 'agent').eq('status', 'active'),
+    const [{ data: audit }, { data: evidence }] = await Promise.all([
       supabase.from('audit_logs').select('*').eq('request_id', id).order('created_at', { ascending: false }),
-      supabase.from('payments').select('*').eq('request_id', id).not('transaction_reference', 'is', null).order('created_at', { ascending: false }).limit(1),
       supabase.from('evidence').select('*, task:clearance_tasks!inner(request_id)').eq('task.request_id', id).order('created_at', { ascending: false }),
     ])
-    setAgents((agents ?? []) as Profile[])
     setAudit((audit ?? []) as AuditLog[])
-    setPayment((payments?.[0] as Payment | undefined) ?? null)
     setEvidence((evidence ?? []) as Evidence[])
     setLoading(false)
   }
@@ -95,19 +86,6 @@ export default function AdminRequestDetail() {
   const studentReg = req.student?.registration_number ?? studentProfile?.registration_number
   const studentProgramme = req.student?.programme ?? studentProfile?.programme
 
-  async function assign() {
-    if (!selectedAgent) return
-    setBusy(true)
-    setError(null)
-    const { error } = await supabase.rpc('assign_agent', { p_request_id: req.id, p_agent_id: selectedAgent })
-    if (error) setError(error.message)
-    else {
-      setSelectedAgent('')
-      await load()
-    }
-    setBusy(false)
-  }
-
   async function saveRequest() {
     setBusy(true)
     setError(null)
@@ -123,6 +101,18 @@ export default function AdminRequestDetail() {
     setBusy(true)
     setError(null)
     const { error } = await supabase.rpc('complete_verification', { p_request_id: req.id })
+    if (error) setError(error.message)
+    else await load()
+    setBusy(false)
+  }
+
+  async function updateStatus(status: string) {
+    setBusy(true)
+    setError(null)
+    const { error } = await supabase
+      .from('clearance_requests')
+      .update({ status })
+      .eq('id', req.id)
     if (error) setError(error.message)
     else await load()
     setBusy(false)
@@ -144,27 +134,28 @@ export default function AdminRequestDetail() {
                 <h1 className="font-mono text-xl font-bold text-slate-900">{request.request_number}</h1>
                 <p className="mt-1 text-sm text-slate-500">{request.student?.full_name}</p>
                 {studentReg && (
-                  <p className="text-xs text-slate-400">{studentReg}{studentProgramme ? ` · ${studentProgramme}` : ''}</p>
+                  <p className="text-xs text-slate-400">
+                    {studentReg}{studentProgramme ? ` · ${studentProgramme}` : ''}
+                  </p>
+                )}
+                {request.student?.phone && (
+                  <p className="text-xs text-slate-400">{request.student.phone}</p>
                 )}
               </div>
               <Badge status={request.status} />
             </div>
-            <div className="mt-4 grid grid-cols-2 gap-3 text-sm sm:grid-cols-4">
+            <div className="mt-4 grid grid-cols-2 gap-3 text-sm sm:grid-cols-3">
               <div className="rounded-xl bg-slate-50 p-3">
-                <p className="text-xs text-slate-400">Fee</p>
-                <p className="font-semibold text-slate-800">{formatTZS(request.service_fee)}</p>
-              </div>
-              <div className="rounded-xl bg-slate-50 p-3">
-                <p className="text-xs text-slate-400">Payment</p>
-                <p className="font-semibold capitalize text-slate-800">{payment?.status ?? '—'}</p>
-              </div>
-              <div className="rounded-xl bg-slate-50 p-3">
-                <p className="text-xs text-slate-400">Agent</p>
-                <p className="truncate font-semibold text-slate-800">{request.agent?.full_name ?? 'Not assigned'}</p>
+                <p className="text-xs text-slate-400">Status</p>
+                <p className="font-semibold capitalize text-slate-800">{request.status.replace(/_/g, ' ')}</p>
               </div>
               <div className="rounded-xl bg-slate-50 p-3">
                 <p className="text-xs text-slate-400">Created</p>
                 <p className="text-xs font-semibold text-slate-800">{formatDate(request.created_at)}</p>
+              </div>
+              <div className="rounded-xl bg-slate-50 p-3">
+                <p className="text-xs text-slate-400">Updated</p>
+                <p className="text-xs font-semibold text-slate-800">{formatDate(request.updated_at)}</p>
               </div>
             </div>
           </Card>
@@ -173,7 +164,15 @@ export default function AdminRequestDetail() {
             <Card>
               <SectionHeader title="Passport photo" subtitle="Uploaded by student" />
               <img src={passportHref} alt="Passport" className="h-56 w-44 rounded-lg border border-brand-100 object-cover" />
-              <a href={passportHref} download target="_blank" rel="noreferrer" className="mt-3 inline-flex items-center gap-1.5 rounded-full bg-black px-5 py-2 text-xs uppercase tracking-[0.2em] text-white">Download image</a>
+              <a
+                href={passportHref}
+                download
+                target="_blank"
+                rel="noreferrer"
+                className="mt-3 inline-flex items-center gap-1.5 rounded-full bg-black px-5 py-2 text-xs uppercase tracking-[0.2em] text-white"
+              >
+                Download image
+              </a>
             </Card>
           )}
 
@@ -184,7 +183,7 @@ export default function AdminRequestDetail() {
 
           {evidence.length > 0 && (
             <Card>
-              <SectionHeader title="Proof / evidence" subtitle="Photos and documents from the agent and the student" />
+              <SectionHeader title="Evidence" subtitle="Photos and documents from the team and the student" />
               <EvidenceList items={evidence} />
             </Card>
           )}
@@ -200,20 +199,25 @@ export default function AdminRequestDetail() {
         </div>
 
         <div className="space-y-4">
+          {/* Status control */}
           <Card className="space-y-3">
-            <SectionHeader title="Assign agent" />
-            {agents.length === 0 && <p className="text-xs text-slate-500">No active agents. Add agents from the Agents page.</p>}
-            <select
-              value={selectedAgent}
-              onChange={(e) => setSelectedAgent(e.target.value)}
-              className="w-full rounded-xl border border-slate-300 bg-white px-3 py-3 text-sm outline-none focus:border-brand-500"
-            >
-              <option value="">Choose agent…</option>
-              {agents.map((a) => (
-                <option key={a.id} value={a.id}>{a.full_name}</option>
+            <SectionHeader title="Update status" />
+            <div className="flex flex-wrap gap-2">
+              {(['submitted', 'in_progress', 'action_required', 'final_verification', 'cancelled'] as const).map((s) => (
+                <button
+                  key={s}
+                  onClick={() => void updateStatus(s)}
+                  disabled={busy || request.status === s}
+                  className={`rounded-full border px-3 py-1.5 text-xs font-medium capitalize transition ${
+                    request.status === s
+                      ? 'border-brand-500 bg-brand-50 text-brand-700'
+                      : 'border-slate-200 text-slate-600 hover:border-brand-400'
+                  }`}
+                >
+                  {s.replace(/_/g, ' ')}
+                </button>
               ))}
-            </select>
-            <Button onClick={() => void assign()} loading={busy} disabled={!selectedAgent} className="w-full">Assign</Button>
+            </div>
           </Card>
 
           <Card className="space-y-3">
@@ -225,14 +229,21 @@ export default function AdminRequestDetail() {
                   <button
                     key={p}
                     onClick={() => setPriority(p)}
-                    className={`flex-1 rounded-xl border px-3 py-2 text-sm font-medium capitalize ${priority === p ? 'border-brand-500 bg-brand-50 text-brand-700' : 'border-slate-200 text-slate-600'}`}
+                    className={`flex-1 rounded-xl border px-3 py-2 text-sm font-medium capitalize ${
+                      priority === p ? 'border-brand-500 bg-brand-50 text-brand-700' : 'border-slate-200 text-slate-600'
+                    }`}
                   >
                     {p}
                   </button>
                 ))}
               </div>
             </div>
-            <Textarea label="Current note" value={note} onChange={(e) => setNote(e.target.value)} placeholder="Visible to the student on their dashboard" />
+            <Textarea
+              label="Current note"
+              value={note}
+              onChange={(e) => setNote(e.target.value)}
+              placeholder="Visible to the student on their dashboard"
+            />
             <Button onClick={() => void saveRequest()} loading={busy} className="w-full">Save</Button>
           </Card>
 

@@ -84,25 +84,4 @@ export function useToast() {
   return ctx
 }
 
-export async function extractFunctionsError(err: unknown): Promise<string | null> {
-  if (!err || typeof err !== 'object') return null
-  const e = err as { message?: string; context?: unknown }
-  // Supabase FunctionsHttpError: context is a Response
-  try {
-    const ctx = e.context as Response | undefined
-    if (ctx && typeof (ctx as Response).json === 'function') {
-      const clone = (ctx as Response).clone ? (ctx as Response).clone() : (ctx as Response)
-      const body = (await clone.json()) as { error?: string; message?: string }
-      if (body?.error) return body.error
-      if (body?.message) return body.message
-    }
-    if (ctx && typeof ctx === 'object' && 'error' in (ctx as unknown as Record<string, unknown>)) {
-      const maybe = (ctx as unknown as Record<string, unknown>).error
-      if (typeof maybe === 'string' && maybe) return maybe
-    }
-  } catch {
-    // ignore json parse
-  }
-  if (e.message && e.message !== 'Edge Function returned a non-2xx status code') return e.message
-  return null
-}
+

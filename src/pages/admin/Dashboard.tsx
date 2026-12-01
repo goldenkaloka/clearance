@@ -1,9 +1,9 @@
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { Activity, CheckCircle2, AlertTriangle, Hourglass, Wallet, FileText, ArrowRight } from 'lucide-react'
+import { Activity, CheckCircle2, AlertTriangle, Hourglass, FileText, ArrowRight } from 'lucide-react'
 import { supabase } from '../../lib/supabase'
 import { Card, Spinner, Badge, PageHeader, Stat, SectionHeader, Alert } from '../../components/ui'
-import { formatTZS, formatDateTime, friendlyDbError } from '../../lib/utils'
+import { formatDateTime, friendlyDbError } from '../../lib/utils'
 import type { ClearanceRequest } from '../../lib/types'
 
 interface Summary {
@@ -11,8 +11,6 @@ interface Summary {
   completed: number
   in_progress: number
   action_required: number
-  payment_pending: number
-  revenue: number
   total_requests: number
 }
 
@@ -54,13 +52,12 @@ export default function AdminDashboard() {
     <div className="space-y-6">
       <PageHeader title="Overview" subtitle="Operations at a glance" />
 
-      <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6">
+      <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-5">
         <Stat label="Active requests" value={summary.active_requests} icon={Activity} color="bg-brand-50 text-brand-600" />
         <Stat label="In progress" value={summary.in_progress} icon={Hourglass} color="bg-amber-50 text-amber-600" />
         <Stat label="Action required" value={summary.action_required} icon={AlertTriangle} color="bg-rose-50 text-rose-600" />
-        <Stat label="Payment pending" value={summary.payment_pending} icon={FileText} color="bg-sky-50 text-sky-600" />
+        <Stat label="Total requests" value={summary.total_requests} icon={FileText} color="bg-sky-50 text-sky-600" />
         <Stat label="Completed" value={summary.completed} icon={CheckCircle2} color="bg-emerald-50 text-emerald-600" />
-        <Stat label="Revenue" value={formatTZS(summary.revenue)} icon={Wallet} color="bg-brand-50 text-brand-600" />
       </div>
 
       <div>

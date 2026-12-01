@@ -5,8 +5,7 @@ import { supabase } from '../../lib/supabase'
 import type { StudentProfile } from '../../lib/types'
 import { useSchools } from '../../hooks/useSchools'
 import { useToast } from '../../context/ToastContext'
-import { Card, Button, Input, Select, Alert, SectionHeader } from '../../components/ui'
-import { Spinner } from '../../components/ui'
+import { Card, Button, Input, Select, Alert, SectionHeader, Spinner } from '../../components/ui'
 import { friendlyDbError } from '../../lib/utils'
 
 export default function StudentProfile() {
@@ -90,7 +89,11 @@ export default function StudentProfile() {
         </div>
       </Card>
 
-      {msg && <div className="mb-4"><Alert kind={msg === 'Saved successfully.' ? 'success' : 'error'}>{msg}</Alert></div>}
+      {msg && (
+        <div className="mb-4">
+          <Alert kind={msg === 'Saved successfully.' ? 'success' : 'error'}>{msg}</Alert>
+        </div>
+      )}
 
       <div className="grid gap-4 md:grid-cols-2">
         <Card>
@@ -141,7 +144,9 @@ export default function StudentProfile() {
         </Card>
       </div>
 
-      <Button onClick={() => void save()} loading={saving} className="w-full md:w-auto">Save changes</Button>
+      <Button onClick={() => void save()} loading={saving} className="w-full md:w-auto">
+        Save changes
+      </Button>
     </div>
   )
 }

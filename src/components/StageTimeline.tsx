@@ -1,4 +1,4 @@
-import { CheckCircle2, Circle, Loader2, AlertTriangle, Clock } from 'lucide-react'
+import { CheckCircle2, Circle, Loader2, AlertTriangle } from 'lucide-react'
 import type { ClearanceTask, Evidence } from '../lib/types'
 import EvidenceList from './EvidenceList'
 
@@ -16,7 +16,6 @@ export function StageTimeline({ tasks, evidenceByTask }: StageTimelineProps) {
         const done = t.status === 'completed'
         const active = t.status === 'in_progress'
         const required = t.status === 'action_required'
-        const assigned = t.status === 'assigned'
 
         return (
           <li key={t.id} className="flex items-start gap-3">
@@ -27,8 +26,6 @@ export function StageTimeline({ tasks, evidenceByTask }: StageTimelineProps) {
                 <Loader2 className="h-5 w-5 animate-spin text-amber-500" />
               ) : required ? (
                 <AlertTriangle className="h-5 w-5 text-red-500" />
-              ) : assigned ? (
-                <Clock className="h-5 w-5 text-sky-500" />
               ) : (
                 <Circle className="h-5 w-5 text-slate-300" />
               )}

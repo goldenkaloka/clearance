@@ -1,38 +1,27 @@
-import { useState } from 'react'
-import { Link, useNavigate } from 'react-router-dom'
-import { ArrowRight, ArrowUpRight, GraduationCap } from 'lucide-react'
+import { useNavigate } from 'react-router-dom'
+import { ArrowRight, GraduationCap } from 'lucide-react'
 import { useAuth } from '../context/AuthContext'
 import { SiteNav } from '../components/Layout'
-import { dashboardFor, homeFor } from '../lib/utils'
+import { dashboardFor } from '../lib/utils'
 import { useSeo } from '../hooks/useSeo'
-import ContactModal from '../components/ContactModal'
-
-const CATEGORIES = [
-  { img: '/sash-1.jpg', label: 'Sashes', note: 'Sashes', to: '/regalia/sash' },
-  { img: '/suit-male-1.jpg', label: 'Suits — Men', note: 'Male graduates', to: '/regalia/suit' },
-  { img: '/suit-female-1.jpg', label: 'Suits — Women', note: 'Female graduates', to: '/regalia/suit' },
-  { img: '/shoe-male-1.jpg', label: 'Shoes — Men', note: 'Male graduates', to: '/regalia/shoes' },
-  { img: '/shoe-female-1.jpg', label: 'Shoes — Women', note: 'Female graduates', to: '/regalia/shoes' },
-]
 
 export default function Landing() {
   useSeo({
-    title: 'Finalists — Graduation Clearance & Regalia in Tanzania',
+    title: 'Finalists — Graduation Clearance at Ardhi University',
     description:
-      'Finalists helps Ardhi University finalists complete graduation clearance with tracked assistance, plus graduation gowns, suits, sashes and shoes.',
+      'Finalists helps Ardhi University finalists complete graduation clearance with tracked assistance.',
     path: '/',
   })
   const { profile } = useAuth()
   const navigate = useNavigate()
-  const [contactOpen, setContactOpen] = useState(false)
 
-  function go(path: string) {
+  function goApply() {
     if (!profile) {
-      navigate(`/auth?next=${encodeURIComponent(path)}`)
+      navigate(`/auth?next=${encodeURIComponent('/student/apply')}`)
       return
     }
-    if (profile.role === 'student') navigate(path)
-    else navigate(homeFor(profile.role))
+    if (profile.role === 'student') navigate('/student/apply')
+    else navigate(dashboardFor(profile.role))
   }
 
   function goAccount() {
@@ -40,17 +29,20 @@ export default function Landing() {
     else navigate('/auth')
   }
 
-  const label = 'text-[0.625rem] uppercase tracking-[0.0625rem] text-brand-500'
   const pill =
     'inline-flex items-center gap-2 rounded-full border border-black bg-black px-7 py-3 text-xs uppercase tracking-[0.2em] text-[#f8f8f8] transition-all duration-300 hover:bg-white hover:text-[#1a1a1a]'
 
   return (
     <div className="min-h-screen bg-white font-sans text-brand-900">
-      <SiteNav mode="marketing" />
+      <SiteNav />
 
       {/* hero */}
       <section className="relative h-[92vh] min-h-[560px] w-full overflow-hidden bg-brand-50">
-        <img src="/hero.jpg" alt="Graduation regalia" className="absolute inset-0 h-full w-full object-cover object-top" />
+        <img
+          src="/hero.jpg"
+          alt="Graduation regalia"
+          className="absolute inset-0 h-full w-full object-cover object-top"
+        />
         <div className="absolute inset-0 bg-gradient-to-t from-black/55 via-black/10 to-transparent" />
         <div className="absolute inset-x-0 bottom-0">
           <div className="mx-auto max-w-7xl px-5 pb-16 sm:px-8 sm:pb-20">
@@ -59,78 +51,46 @@ export default function Landing() {
               Graduation, beautifully handled
             </h1>
             <p className="mt-4 max-w-md text-sm leading-relaxed text-white/85">
-              Your clearance and regalia — every step tracked, so you only show up and graduate.
+              Submit your clearance request, track every step, and get SMS updates — so you only show up and graduate.
             </p>
             <div className="mt-8 flex flex-wrap items-center gap-4">
-              <a href="#shop" className={pill}>
-                Explore regalia <ArrowRight className="h-4 w-4" />
-              </a>
-              <button onClick={() => go('/student/apply')} className="inline-flex items-center gap-2 rounded-full border border-white/80 bg-transparent px-7 py-3 text-xs uppercase tracking-[0.2em] text-white transition-all duration-300 hover:bg-white hover:text-[#1a1a1a]">
-                Start clearance
+              <button onClick={goApply} className={pill}>
+                Start clearance <ArrowRight className="h-4 w-4" />
               </button>
-              <button onClick={() => go('/student/gown')} className="inline-flex items-center gap-2 rounded-full border border-white/80 bg-transparent px-7 py-3 text-xs uppercase tracking-[0.2em] text-white transition-all duration-300 hover:bg-white hover:text-[#1a1a1a]">
-                Apply for gown
-              </button>
+              {profile && (
+                <button
+                  onClick={goAccount}
+                  className="inline-flex items-center gap-2 rounded-full border border-white/80 bg-transparent px-7 py-3 text-xs uppercase tracking-[0.2em] text-white transition-all duration-300 hover:bg-white hover:text-[#1a1a1a]"
+                >
+                  My dashboard
+                </button>
+              )}
             </div>
           </div>
         </div>
       </section>
 
-      {/* shop by category */}
-      <section id="shop" className="bg-white">
+      {/* how it works */}
+      <section className="bg-white">
         <div className="mx-auto max-w-7xl px-5 py-24 sm:px-8 sm:py-28">
-          <div className="flex items-baseline justify-between">
-            <p className={label}>Shop by category</p>
-            <p className="hidden text-xs text-brand-400 sm:block">Gowns · Sashes · Suits · Shoes</p>
-          </div>
-          <div className="mt-10 grid grid-cols-2 gap-x-6 gap-y-10 sm:grid-cols-3 lg:grid-cols-5">
-            {CATEGORIES.map((c) => (
-              <Link
-                key={c.label}
-                to={c.to}
-                className="group"
-              >
-                <div className="overflow-hidden bg-brand-50">
-                  <img
-                    src={c.img}
-                    alt={c.label}
-                    className="aspect-[3/4] w-full object-cover transition-transform duration-700 ease-out group-hover:scale-[1.04]"
-                  />
-                </div>
-                <div className="mt-4 flex items-center justify-between">
-                  <div>
-                    <p className="text-sm tracking-[0.025em] text-brand-900">{c.label}</p>
-                    <p className="mt-0.5 text-[0.625rem] uppercase tracking-[0.0625rem] text-brand-400">{c.note}</p>
-                  </div>
-                  <ArrowUpRight className="h-4 w-4 text-brand-300 transition-colors group-hover:text-gold-600" />
-                </div>
-              </Link>
+          <p className="text-[0.625rem] uppercase tracking-[0.0625rem] text-brand-500">How it works</p>
+          <h2 className="mt-5 text-3xl font-normal tracking-[0.02em] sm:text-4xl">Three steps to cleared</h2>
+          <div className="mt-14 grid gap-10 sm:grid-cols-3">
+            {[
+              { n: '01', title: 'Create an account', body: 'Register with your email and phone number so we can reach you with SMS updates.' },
+              { n: '02', title: 'Submit your details', body: 'Fill in your registration number, school, programme and upload your passport photo.' },
+              { n: '03', title: 'We handle the rest', body: 'Our team visits each clearance office on your behalf. You track progress and get SMS alerts.' },
+            ].map((step) => (
+              <div key={step.n}>
+                <span className="font-mono text-sm text-brand-300">{step.n}</span>
+                <h3 className="mt-3 text-lg font-semibold text-brand-900">{step.title}</h3>
+                <p className="mt-2 text-sm leading-relaxed text-brand-500">{step.body}</p>
+              </div>
             ))}
           </div>
-        </div>
-      </section>
-
-      {/* editorial: complete your regalia */}
-      <section className="bg-brand-50">
-        <div className="mx-auto grid max-w-7xl items-center gap-10 px-5 py-24 sm:px-8 sm:py-32 lg:grid-cols-2">
-          <div className="relative overflow-hidden">
-            <img
-              src="/suit-gown-sash.jpg"
-              alt="Gown, suit and sash"
-              className="aspect-[4/5] w-full object-cover"
-            />
-          </div>
-          <div>
-            <p className={label}>Gown · Suit · Sash</p>
-            <h2 className="mt-5 text-3xl font-normal tracking-[0.02em] sm:text-4xl">
-              Complete your regalia
-            </h2>
-            <p className="mt-4 max-w-md text-sm leading-relaxed text-brand-500">
-              Browse the gown, sash, suit and shoes on display — call or WhatsApp us and we'll arrange
-              sizes and delivery before the ceremony.
-            </p>
-            <button onClick={() => setContactOpen(true)} className={`${pill} mt-8`}>
-              Contact us <ArrowRight className="h-4 w-4" />
+          <div className="mt-12">
+            <button onClick={goApply} className={pill}>
+              Get started <ArrowRight className="h-4 w-4" />
             </button>
           </div>
         </div>
@@ -146,55 +106,30 @@ export default function Landing() {
                 <span className="lv-logo text-lg text-brand-900">Finalists</span>
               </div>
               <p className="mt-3 max-w-xs text-xs leading-relaxed text-brand-500">
-                Graduation clearance and regalia for Ardhi University students.
+                Graduation clearance assistance for Ardhi University students.
               </p>
             </div>
-            <div className="flex gap-16">
-              <div>
-                <p className={label}>Services</p>
-                <ul className="mt-4 space-y-2.5">
+            <div>
+              <p className="text-[0.625rem] uppercase tracking-[0.0625rem] text-brand-500">Account</p>
+              <ul className="mt-4 space-y-2.5">
+                <li>
+                  <button onClick={goAccount} className="text-xs text-brand-500 transition-colors hover:text-brand-900">
+                    {profile ? 'My dashboard' : 'Sign in'}
+                  </button>
+                </li>
+                {!profile && (
                   <li>
-                    <button onClick={() => go('/student/gown')} className="text-xs text-brand-500 transition-colors hover:text-brand-900">
-                      Gowns
+                    <button onClick={() => navigate('/auth')} className="text-xs text-brand-500 transition-colors hover:text-brand-900">
+                      Create account
                     </button>
                   </li>
-                  <li>
-                    <Link to="/regalia/sash" className="text-xs text-brand-500 transition-colors hover:text-brand-900">
-                      Sashes
-                    </Link>
-                  </li>
-                  <li>
-                    <Link to="/regalia/suit" className="text-xs text-brand-500 transition-colors hover:text-brand-900">
-                      Suits
-                    </Link>
-                  </li>
-                  <li>
-                    <Link to="/regalia/shoes" className="text-xs text-brand-500 transition-colors hover:text-brand-900">
-                      Shoes
-                    </Link>
-                  </li>
-                  <li>
-                    <button onClick={() => go('/student/apply')} className="text-xs text-brand-500 transition-colors hover:text-brand-900">
-                      Clearance
-                    </button>
-                  </li>
-                </ul>
-              </div>
-              <div>
-                <p className={label}>Account</p>
-                <ul className="mt-4 space-y-2.5">
-                  <li>
-                    <button onClick={goAccount} className="text-xs text-brand-500 transition-colors hover:text-brand-900">
-                      {profile ? 'My account' : 'Sign in'}
-                    </button>
-                  </li>
-                  <li>
-                    <button onClick={goAccount} className="text-xs text-brand-500 transition-colors hover:text-brand-900">
-                      {profile ? 'Dashboard' : 'Create account'}
-                    </button>
-                  </li>
-                </ul>
-              </div>
+                )}
+                <li>
+                  <button onClick={goApply} className="text-xs text-brand-500 transition-colors hover:text-brand-900">
+                    Start clearance
+                  </button>
+                </li>
+              </ul>
             </div>
           </div>
           <div className="mt-14 border-t border-brand-100 pt-6 text-center">
@@ -204,8 +139,6 @@ export default function Landing() {
           </div>
         </div>
       </footer>
-
-      <ContactModal open={contactOpen} onClose={() => setContactOpen(false)} />
     </div>
   )
 }
