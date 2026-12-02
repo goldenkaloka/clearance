@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
-import { ArrowLeft, MessageCircle } from 'lucide-react'
+import { ArrowLeft, Share2 } from 'lucide-react'
 import { supabase } from '../../lib/supabase'
 import { Button, Card, Badge, Textarea, Spinner, Alert, SectionHeader } from '../../components/ui'
 import { formatDateTime, formatDate, friendlyDbError } from '../../lib/utils'
@@ -15,15 +15,15 @@ interface DetailRequest extends ClearanceRequest {
   clearance_tasks: ClearanceTask[]
 }
 
-function buildWhatsAppMessage(req: DetailRequest, passportHref: string | null): string {
+function buildMessage(req: DetailRequest): string {
   const studentProfile = req.student?.student_profiles?.[0]
-  const name = req.student?.full_name ?? '—'
-  const reg = req.student?.registration_number ?? studentProfile?.registration_number ?? '—'
+  const name     = req.student?.full_name ?? '—'
+  const reg      = req.student?.registration_number ?? studentProfile?.registration_number ?? '—'
   const programme = req.student?.programme ?? studentProfile?.programme ?? '—'
-  const phone = req.student?.phone ?? '—'
-  const status = req.status.replace(/_/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase())
+  const phone    = req.student?.phone ?? '—'
+  const status   = req.status.replace(/_/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase())
 
-  const lines = [
+  return [
     '🎓 *CLEARANCE REQUEST*',
     '',
     `📋 *Request:* ${req.request_number}`,
@@ -33,15 +33,18 @@ function buildWhatsAppMessage(req: DetailRequest, passportHref: string | null): 
     `📞 *Phone:* ${phone}`,
     `📌 *Status:* ${status}`,
     `📅 *Submitted:* ${formatDate(req.created_at)}`,
-  ]
+  ].join('\n')
+}
 
-  if (passportHref) {
-    lines.push('')
-    lines.push(`🖼️ *Passport Photo:*`)
-    lines.push(passportHref)
+async function fetchImageFile(url: string, filename: string): Promise<File | null> {
+  try {
+    const res = await fetch(url)
+    const blob = await res.blob()
+    const ext  = blob.type.includes('png') ? 'png' : 'jpg'
+    return new File([blob], `${filename}.${ext}`, { type: blob.type })
+  } catch {
+    return null
   }
-
-  return lines.join('\n')
 }
 
 export default function AdminRequestDetail() {
@@ -52,6 +55,8 @@ export default function AdminRequestDetail() {
   const [priority, setPriority] = useState<'normal' | 'high'>('normal')
   const [note, setNote] = useState('')
   const [busy, setBusy] = useState(false)
+  const [sharing, setSharing] = useState(false)
+  const [shareError, setShareError] = useState<string | null>(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const [passportHref, setPassportHref] = useState<string | null>(null)
@@ -112,10 +117,58 @@ export default function AdminRequestDetail() {
   const studentReg = req.student?.registration_number ?? studentProfile?.registration_number
   const studentProgramme = req.student?.programme ?? studentProfile?.programme
 
-  function sendWhatsApp() {
-    const message = buildWhatsAppMessage(req, passportHref)
-    const url = `https://wa.me/${WHATSAPP_NUMBER}?text=${encodeURIComponent(message)}`
-    window.open(url, '_blank')
+  async function shareToWhatsApp() {
+    setShareError(null)
+    setSharing(true)
+
+    const message = buildMessage(req)
+
+    // ── Mobile: Web Share API ──────────────────────────────────────
+    if (navigator.canShare) {
+      const imageFile = passportHref
+        ? await fetchImageFile(passportHref, `passport-${req.request_number}`)
+        : null
+
+      const shareData: ShareData = imageFile && navigator.canShare({ files: [imageFile] })
+        ? { text: message, files: [imageFile] }
+        : { text: message }
+
+      try {
+        await navigator.share(shareData)
+        setSharing(false)
+        return
+      } catch (err) {
+        // User cancelled — not an error worth showing
+        if (err instanceof Error && err.name === 'AbortError') {
+          setSharing(false)
+          return
+        }
+        // Fall through to desktop fallback
+      }
+    }
+
+    // ── Desktop fallback: download image + open WhatsApp ──────────
+    if (passportHref) {
+      try {
+        const imgFile = await fetchImageFile(passportHref, `passport-${req.request_number}`)
+        if (imgFile) {
+          const a = document.createElement('a')
+          a.href = URL.createObjectURL(imgFile)
+          a.download = imgFile.name
+          a.click()
+          URL.revokeObjectURL(a.href)
+        }
+      } catch {
+        // download failed — still open WhatsApp with text
+      }
+    }
+
+    window.open(
+      `https://wa.me/${WHATSAPP_NUMBER}?text=${encodeURIComponent(message)}`,
+      '_blank',
+    )
+
+    setSharing(false)
   }
 
   async function saveRequest() {
@@ -229,13 +282,26 @@ export default function AdminRequestDetail() {
                 </div>
 
                 {/* WhatsApp button */}
-                <button
-                  onClick={sendWhatsApp}
-                  className="flex items-center justify-center gap-2 rounded-full bg-[#25D366] px-6 py-3 text-sm font-semibold text-white transition hover:bg-[#1ebe5d] active:scale-[0.98]"
-                >
-                  <MessageCircle className="h-4 w-4" />
-                  Send to WhatsApp
-                </button>
+                <div className="space-y-2">
+                  {shareError && (
+                    <p className="text-xs text-rose-600">{shareError}</p>
+                  )}
+                  <button
+                    onClick={() => void shareToWhatsApp()}
+                    disabled={sharing}
+                    className="flex w-full items-center justify-center gap-2 rounded-full bg-[#25D366] px-6 py-3 text-sm font-semibold text-white transition hover:bg-[#1ebe5d] active:scale-[0.98] disabled:opacity-50"
+                  >
+                    {sharing ? (
+                      <span className="h-4 w-4 animate-spin rounded-full border-2 border-white/40 border-t-white" />
+                    ) : (
+                      <Share2 className="h-4 w-4" />
+                    )}
+                    {sharing ? 'Opening…' : 'Share via WhatsApp'}
+                  </button>
+                  <p className="text-center text-[10px] text-slate-400">
+                    Picha + details zinatumwa moja kwa moja
+                  </p>
+                </div>
               </div>
             </div>
           </Card>
