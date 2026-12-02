@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
-import { ArrowLeft } from 'lucide-react'
+import { ArrowLeft, MessageCircle } from 'lucide-react'
 import { supabase } from '../../lib/supabase'
 import { Button, Card, Badge, Textarea, Spinner, Alert, SectionHeader } from '../../components/ui'
 import { formatDateTime, formatDate, friendlyDbError } from '../../lib/utils'
@@ -9,8 +9,39 @@ import type { ClearanceRequest, ClearanceTask, AuditLog, Evidence } from '../../
 import { StageTimeline } from '../../components/StageTimeline'
 import EvidenceList from '../../components/EvidenceList'
 
+const WHATSAPP_NUMBER = '255616622485'
+
 interface DetailRequest extends ClearanceRequest {
   clearance_tasks: ClearanceTask[]
+}
+
+function buildWhatsAppMessage(req: DetailRequest, passportHref: string | null): string {
+  const studentProfile = req.student?.student_profiles?.[0]
+  const name = req.student?.full_name ?? '—'
+  const reg = req.student?.registration_number ?? studentProfile?.registration_number ?? '—'
+  const programme = req.student?.programme ?? studentProfile?.programme ?? '—'
+  const phone = req.student?.phone ?? '—'
+  const status = req.status.replace(/_/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase())
+
+  const lines = [
+    '🎓 *CLEARANCE REQUEST*',
+    '',
+    `📋 *Request:* ${req.request_number}`,
+    `👤 *Name:* ${name}`,
+    `🪪 *Reg No:* ${reg}`,
+    `📚 *Programme:* ${programme}`,
+    `📞 *Phone:* ${phone}`,
+    `📌 *Status:* ${status}`,
+    `📅 *Submitted:* ${formatDate(req.created_at)}`,
+  ]
+
+  if (passportHref) {
+    lines.push('')
+    lines.push(`🖼️ *Passport Photo:*`)
+    lines.push(passportHref)
+  }
+
+  return lines.join('\n')
 }
 
 export default function AdminRequestDetail() {
@@ -29,10 +60,7 @@ export default function AdminRequestDetail() {
 
   useEffect(() => {
     let active = true
-    if (!passportSource) {
-      setPassportHref(null)
-      return
-    }
+    if (!passportSource) { setPassportHref(null); return }
     void signedDocUrl('student-documents', passportSource).then((url) => {
       if (active) setPassportHref(url)
     })
@@ -52,18 +80,16 @@ export default function AdminRequestDetail() {
     setPriority(row?.priority ?? 'normal')
     setNote(row?.current_note ?? '')
 
-    const [{ data: audit }, { data: evidence }] = await Promise.all([
+    const [{ data: auditData }, { data: evidenceData }] = await Promise.all([
       supabase.from('audit_logs').select('*').eq('request_id', id).order('created_at', { ascending: false }),
       supabase.from('evidence').select('*, task:clearance_tasks!inner(request_id)').eq('task.request_id', id).order('created_at', { ascending: false }),
     ])
-    setAudit((audit ?? []) as AuditLog[])
-    setEvidence((evidence ?? []) as Evidence[])
+    setAudit((auditData ?? []) as AuditLog[])
+    setEvidence((evidenceData ?? []) as Evidence[])
     setLoading(false)
   }
 
-  useEffect(() => {
-    void load()
-  }, [id])
+  useEffect(() => { void load() }, [id])
 
   if (loading) return <Spinner />
 
@@ -72,7 +98,7 @@ export default function AdminRequestDetail() {
       <div className="mx-auto max-w-md">
         <Card className="text-center">
           <p className="font-semibold text-slate-900">Request not found</p>
-          <p className="mt-1 text-sm text-slate-500">It may have been removed. Return to the request list and refresh.</p>
+          <p className="mt-1 text-sm text-slate-500">It may have been removed.</p>
           <Link to="/admin/requests" className="mt-4 inline-block text-sm font-medium text-brand-600">
             Back to requests
           </Link>
@@ -85,6 +111,12 @@ export default function AdminRequestDetail() {
   const studentProfile = req.student?.student_profiles?.[0]
   const studentReg = req.student?.registration_number ?? studentProfile?.registration_number
   const studentProgramme = req.student?.programme ?? studentProfile?.programme
+
+  function sendWhatsApp() {
+    const message = buildWhatsAppMessage(req, passportHref)
+    const url = `https://wa.me/${WHATSAPP_NUMBER}?text=${encodeURIComponent(message)}`
+    window.open(url, '_blank')
+  }
 
   async function saveRequest() {
     setBusy(true)
@@ -109,10 +141,7 @@ export default function AdminRequestDetail() {
   async function updateStatus(status: string) {
     setBusy(true)
     setError(null)
-    const { error } = await supabase
-      .from('clearance_requests')
-      .update({ status })
-      .eq('id', req.id)
+    const { error } = await supabase.from('clearance_requests').update({ status }).eq('id', req.id)
     if (error) setError(error.message)
     else await load()
     setBusy(false)
@@ -127,70 +156,107 @@ export default function AdminRequestDetail() {
       {error && <Alert kind="error">{error}</Alert>}
 
       <div className="grid gap-4 lg:grid-cols-3">
+        {/* ── LEFT COLUMN ── */}
         <div className="space-y-4 lg:col-span-2">
-          <Card>
-            <div className="flex flex-wrap items-start justify-between gap-3">
-              <div>
-                <h1 className="font-mono text-xl font-bold text-slate-900">{request.request_number}</h1>
-                <p className="mt-1 text-sm text-slate-500">{request.student?.full_name}</p>
-                {studentReg && (
-                  <p className="text-xs text-slate-400">
-                    {studentReg}{studentProgramme ? ` · ${studentProgramme}` : ''}
-                  </p>
-                )}
-                {request.student?.phone && (
-                  <p className="text-xs text-slate-400">{request.student.phone}</p>
-                )}
-              </div>
-              <Badge status={request.status} />
-            </div>
-            <div className="mt-4 grid grid-cols-2 gap-3 text-sm sm:grid-cols-3">
-              <div className="rounded-xl bg-slate-50 p-3">
-                <p className="text-xs text-slate-400">Status</p>
-                <p className="font-semibold capitalize text-slate-800">{request.status.replace(/_/g, ' ')}</p>
-              </div>
-              <div className="rounded-xl bg-slate-50 p-3">
-                <p className="text-xs text-slate-400">Created</p>
-                <p className="text-xs font-semibold text-slate-800">{formatDate(request.created_at)}</p>
-              </div>
-              <div className="rounded-xl bg-slate-50 p-3">
-                <p className="text-xs text-slate-400">Updated</p>
-                <p className="text-xs font-semibold text-slate-800">{formatDate(request.updated_at)}</p>
+
+          {/* Student card with passport + WhatsApp button */}
+          <Card className="overflow-hidden !p-0">
+            <div className="flex flex-col gap-0 sm:flex-row">
+
+              {/* Passport photo — full height on the left */}
+              {passportHref ? (
+                <div className="relative shrink-0">
+                  <img
+                    src={passportHref}
+                    alt="Passport"
+                    className="h-56 w-full object-cover object-top sm:h-full sm:w-44"
+                  />
+                  <a
+                    href={passportHref}
+                    download
+                    target="_blank"
+                    rel="noreferrer"
+                    className="absolute bottom-2 left-2 rounded-full bg-black/70 px-3 py-1 text-[10px] uppercase tracking-widest text-white backdrop-blur-sm"
+                  >
+                    Download
+                  </a>
+                </div>
+              ) : (
+                <div className="flex h-44 w-full shrink-0 items-center justify-center bg-slate-100 sm:h-auto sm:w-44">
+                  <p className="text-xs text-slate-400">No photo</p>
+                </div>
+              )}
+
+              {/* Details */}
+              <div className="flex flex-1 flex-col justify-between gap-4 p-5">
+                <div>
+                  <div className="flex items-start justify-between gap-2">
+                    <div>
+                      <p className="font-mono text-xs text-slate-400">{req.request_number}</p>
+                      <h1 className="mt-0.5 text-xl font-bold text-slate-900">
+                        {req.student?.full_name ?? '—'}
+                      </h1>
+                    </div>
+                    <Badge status={req.status} />
+                  </div>
+
+                  <dl className="mt-4 grid grid-cols-2 gap-x-4 gap-y-3 text-sm">
+                    <div>
+                      <dt className="text-xs text-slate-400">Reg number</dt>
+                      <dd className="font-semibold text-slate-800">{studentReg ?? '—'}</dd>
+                    </div>
+                    <div>
+                      <dt className="text-xs text-slate-400">Programme</dt>
+                      <dd className="font-semibold text-slate-800">{studentProgramme ?? '—'}</dd>
+                    </div>
+                    <div>
+                      <dt className="text-xs text-slate-400">Phone</dt>
+                      <dd className="font-semibold text-slate-800">{req.student?.phone ?? '—'}</dd>
+                    </div>
+                    <div>
+                      <dt className="text-xs text-slate-400">Email</dt>
+                      <dd className="truncate font-semibold text-slate-800">{req.student?.email ?? '—'}</dd>
+                    </div>
+                    <div>
+                      <dt className="text-xs text-slate-400">Submitted</dt>
+                      <dd className="font-semibold text-slate-800">{formatDate(req.created_at)}</dd>
+                    </div>
+                    <div>
+                      <dt className="text-xs text-slate-400">Updated</dt>
+                      <dd className="font-semibold text-slate-800">{formatDate(req.updated_at)}</dd>
+                    </div>
+                  </dl>
+                </div>
+
+                {/* WhatsApp button */}
+                <button
+                  onClick={sendWhatsApp}
+                  className="flex items-center justify-center gap-2 rounded-full bg-[#25D366] px-6 py-3 text-sm font-semibold text-white transition hover:bg-[#1ebe5d] active:scale-[0.98]"
+                >
+                  <MessageCircle className="h-4 w-4" />
+                  Send to WhatsApp
+                </button>
               </div>
             </div>
           </Card>
 
-          {passportHref && (
-            <Card>
-              <SectionHeader title="Passport photo" subtitle="Uploaded by student" />
-              <img src={passportHref} alt="Passport" className="h-56 w-44 rounded-lg border border-brand-100 object-cover" />
-              <a
-                href={passportHref}
-                download
-                target="_blank"
-                rel="noreferrer"
-                className="mt-3 inline-flex items-center gap-1.5 rounded-full bg-black px-5 py-2 text-xs uppercase tracking-[0.2em] text-white"
-              >
-                Download image
-              </a>
-            </Card>
-          )}
-
+          {/* Stages */}
           <Card>
-            <SectionHeader title="Stages" />
-            <StageTimeline tasks={request.clearance_tasks} />
+            <SectionHeader title="Clearance stages" />
+            <StageTimeline tasks={req.clearance_tasks} />
           </Card>
 
+          {/* Evidence */}
           {evidence.length > 0 && (
             <Card>
-              <SectionHeader title="Evidence" subtitle="Photos and documents from the team and the student" />
+              <SectionHeader title="Evidence" subtitle="Documents from the team and student" />
               <EvidenceList items={evidence} />
             </Card>
           )}
 
-          {request.status === 'final_verification' && (
+          {req.status === 'final_verification' && (
             <Card className="border-emerald-200 bg-emerald-50">
-              <p className="text-sm text-emerald-800">All stages completed. Final verification is pending.</p>
+              <p className="text-sm text-emerald-800">All stages completed. Final verification pending.</p>
               <Button onClick={() => void complete()} loading={busy} variant="success" className="mt-3">
                 Mark as completed
               </Button>
@@ -198,8 +264,10 @@ export default function AdminRequestDetail() {
           )}
         </div>
 
+        {/* ── RIGHT COLUMN ── */}
         <div className="space-y-4">
-          {/* Status control */}
+
+          {/* Status */}
           <Card className="space-y-3">
             <SectionHeader title="Update status" />
             <div className="flex flex-wrap gap-2">
@@ -207,9 +275,9 @@ export default function AdminRequestDetail() {
                 <button
                   key={s}
                   onClick={() => void updateStatus(s)}
-                  disabled={busy || request.status === s}
+                  disabled={busy || req.status === s}
                   className={`rounded-full border px-3 py-1.5 text-xs font-medium capitalize transition ${
-                    request.status === s
+                    req.status === s
                       ? 'border-brand-500 bg-brand-50 text-brand-700'
                       : 'border-slate-200 text-slate-600 hover:border-brand-400'
                   }`}
@@ -220,8 +288,9 @@ export default function AdminRequestDetail() {
             </div>
           </Card>
 
+          {/* Settings */}
           <Card className="space-y-3">
-            <SectionHeader title="Request settings" />
+            <SectionHeader title="Settings" />
             <div>
               <span className="mb-1 block text-sm font-medium text-slate-700">Priority</span>
               <div className="flex gap-2">
@@ -239,17 +308,18 @@ export default function AdminRequestDetail() {
               </div>
             </div>
             <Textarea
-              label="Current note"
+              label="Note to student"
               value={note}
               onChange={(e) => setNote(e.target.value)}
-              placeholder="Visible to the student on their dashboard"
+              placeholder="Visible on the student's dashboard"
             />
             <Button onClick={() => void saveRequest()} loading={busy} className="w-full">Save</Button>
           </Card>
 
+          {/* Audit */}
           <Card>
             <SectionHeader title="Audit trail" />
-            {audit.length === 0 && <p className="text-xs text-slate-400">No activity recorded yet.</p>}
+            {audit.length === 0 && <p className="text-xs text-slate-400">No activity yet.</p>}
             <ul className="space-y-2.5">
               {audit.map((a) => (
                 <li key={a.id} className="border-l-2 border-brand-100 pl-3">
