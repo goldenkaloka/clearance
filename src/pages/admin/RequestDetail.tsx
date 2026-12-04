@@ -15,14 +15,24 @@ interface DetailRequest extends ClearanceRequest {
   clearance_tasks: ClearanceTask[]
 }
 
-function buildMessage(req: DetailRequest, receiptHref: string | null): string {
-  const sp      = req.student?.student_profiles?.[0]
-  const name     = req.student?.full_name ?? '—'
-  const reg      = sp?.registration_number ?? '—'
+interface StudentProfileData {
+  registration_number: string | null
+  programme: string | null
+  school: string | null
+  graduation_year: number | null
+}
+
+function buildMessage(
+  req: DetailRequest,
+  sp: StudentProfileData | null,
+  receiptHref: string | null,
+): string {
+  const name      = req.student?.full_name ?? '—'
+  const reg       = sp?.registration_number ?? '—'
   const programme = sp?.programme ?? '—'
-  const school   = sp?.school ?? '—'
-  const phone    = req.student?.phone ?? '—'
-  const status   = req.status.replace(/_/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase())
+  const school    = sp?.school ?? '—'
+  const phone     = req.student?.phone ?? '—'
+  const status    = req.status.replace(/_/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase())
 
   const lines = [
     '🎓 *CLEARANCE REQUEST*',
@@ -60,6 +70,7 @@ async function fetchImageFile(url: string, filename: string): Promise<File | nul
 export default function AdminRequestDetail() {
   const { id } = useParams()
   const [request, setRequest] = useState<DetailRequest | null>(null)
+  const [studentProfile, setStudentProfile] = useState<StudentProfileData | null>(null)
   const [audit, setAudit] = useState<AuditLog[]>([])
   const [evidence, setEvidence] = useState<Evidence[]>([])
   const [priority, setPriority] = useState<'normal' | 'high'>('normal')
@@ -99,10 +110,7 @@ export default function AdminRequestDetail() {
       .from('clearance_requests')
       .select(`
         *,
-        student:profiles!clearance_requests_student_user_id_fkey(
-          id, full_name, phone, email,
-          student_profiles(registration_number, programme, school, graduation_year, school_id, programme_id)
-        ),
+        student:profiles!clearance_requests_student_user_id_fkey(id, full_name, phone, email),
         clearance_tasks(*, stage:clearance_stages(id, name, "order"))
       `)
       .eq('id', id)
@@ -112,6 +120,16 @@ export default function AdminRequestDetail() {
     setRequest(row)
     setPriority(row?.priority ?? 'normal')
     setNote(row?.current_note ?? '')
+
+    // Fetch student_profiles separately — PostgREST cannot reverse-navigate profiles→student_profiles
+    if (row?.student_user_id) {
+      const { data: sp } = await supabase
+        .from('student_profiles')
+        .select('registration_number, programme, school, graduation_year')
+        .eq('user_id', row.student_user_id)
+        .maybeSingle()
+      setStudentProfile(sp as StudentProfileData | null)
+    }
 
     const [{ data: auditData }, { data: evidenceData }] = await Promise.all([
       supabase.from('audit_logs').select('*').eq('request_id', id).order('created_at', { ascending: false }),
@@ -141,16 +159,15 @@ export default function AdminRequestDetail() {
   }
 
   const req = request
-  const studentProfile = req.student?.student_profiles?.[0]
-  const studentReg      = studentProfile?.registration_number ?? '—'
+  const studentReg       = studentProfile?.registration_number ?? '—'
   const studentProgramme = studentProfile?.programme ?? '—'
-  const studentSchool   = studentProfile?.school ?? '—'
+  const studentSchool    = studentProfile?.school ?? '—'
 
   async function shareToWhatsApp() {
     setShareError(null)
     setSharing(true)
 
-    const message = buildMessage(req, receiptHref)
+    const message = buildMessage(req, studentProfile, receiptHref)
 
     // ── Mobile: Web Share API ──────────────────────────────────────
     if (navigator.canShare) {
