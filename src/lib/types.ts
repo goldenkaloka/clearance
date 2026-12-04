@@ -64,16 +64,6 @@ export interface ClearanceRequest {
     full_name?: string | null
     phone?: string | null
     email?: string | null
-    registration_number?: string | null
-    programme?: string | null
-    school?: string | null
-    graduation_year?: number | null
-    student_profiles?: {
-      registration_number?: string | null
-      school?: string | null
-      school_id?: string | null
-      programme?: string | null
-    }[] | null
   } | null
 }
 
