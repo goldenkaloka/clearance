@@ -54,6 +54,7 @@ export interface ClearanceRequest {
   service_name: string
   status: RequestStatus
   passport_photo_url: string | null
+  library_receipt_url: string | null
   priority: 'normal' | 'high'
   current_note: string | null
   created_at: string

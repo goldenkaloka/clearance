@@ -15,25 +15,35 @@ interface DetailRequest extends ClearanceRequest {
   clearance_tasks: ClearanceTask[]
 }
 
-function buildMessage(req: DetailRequest): string {
-  const studentProfile = req.student?.student_profiles?.[0]
+function buildMessage(req: DetailRequest, receiptHref: string | null): string {
+  const sp      = req.student?.student_profiles?.[0]
   const name     = req.student?.full_name ?? '—'
-  const reg      = req.student?.registration_number ?? studentProfile?.registration_number ?? '—'
-  const programme = req.student?.programme ?? studentProfile?.programme ?? '—'
+  const reg      = sp?.registration_number ?? '—'
+  const programme = sp?.programme ?? '—'
+  const school   = sp?.school ?? '—'
   const phone    = req.student?.phone ?? '—'
   const status   = req.status.replace(/_/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase())
 
-  return [
+  const lines = [
     '🎓 *CLEARANCE REQUEST*',
     '',
     `📋 *Request:* ${req.request_number}`,
     `👤 *Name:* ${name}`,
     `🪪 *Reg No:* ${reg}`,
     `📚 *Programme:* ${programme}`,
+    `🏫 *School:* ${school}`,
     `📞 *Phone:* ${phone}`,
     `📌 *Status:* ${status}`,
     `📅 *Submitted:* ${formatDate(req.created_at)}`,
-  ].join('\n')
+  ]
+
+  if (receiptHref) {
+    lines.push('')
+    lines.push('🧾 *Library Receipt (TZS 1,800):*')
+    lines.push(receiptHref)
+  }
+
+  return lines.join('\n')
 }
 
 async function fetchImageFile(url: string, filename: string): Promise<File | null> {
@@ -60,8 +70,10 @@ export default function AdminRequestDetail() {
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const [passportHref, setPassportHref] = useState<string | null>(null)
+  const [receiptHref, setReceiptHref] = useState<string | null>(null)
 
   const passportSource = request?.passport_photo_url
+  const receiptSource  = request?.library_receipt_url
 
   useEffect(() => {
     let active = true
@@ -72,11 +84,27 @@ export default function AdminRequestDetail() {
     return () => { active = false }
   }, [passportSource])
 
+  useEffect(() => {
+    let active = true
+    if (!receiptSource) { setReceiptHref(null); return }
+    void signedDocUrl('student-documents', receiptSource).then((url) => {
+      if (active) setReceiptHref(url)
+    })
+    return () => { active = false }
+  }, [receiptSource])
+
   async function load() {
     if (!id) return
     const { data, error: requestError } = await supabase
       .from('clearance_requests')
-      .select('*, student:profiles!clearance_requests_student_user_id_fkey(*, student_profiles(registration_number, programme)), clearance_tasks(*, stage:clearance_stages(id, name, "order"))')
+      .select(`
+        *,
+        student:profiles!clearance_requests_student_user_id_fkey(
+          id, full_name, phone, email,
+          student_profiles(registration_number, programme, school, graduation_year, school_id, programme_id)
+        ),
+        clearance_tasks(*, stage:clearance_stages(id, name, "order"))
+      `)
       .eq('id', id)
       .maybeSingle()
     if (requestError) setError(friendlyDbError(requestError, 'Could not load this request.'))
@@ -114,23 +142,33 @@ export default function AdminRequestDetail() {
 
   const req = request
   const studentProfile = req.student?.student_profiles?.[0]
-  const studentReg = req.student?.registration_number ?? studentProfile?.registration_number
-  const studentProgramme = req.student?.programme ?? studentProfile?.programme
+  const studentReg      = studentProfile?.registration_number ?? '—'
+  const studentProgramme = studentProfile?.programme ?? '—'
+  const studentSchool   = studentProfile?.school ?? '—'
 
   async function shareToWhatsApp() {
     setShareError(null)
     setSharing(true)
 
-    const message = buildMessage(req)
+    const message = buildMessage(req, receiptHref)
 
     // ── Mobile: Web Share API ──────────────────────────────────────
     if (navigator.canShare) {
+      const files: File[] = []
+
       const imageFile = passportHref
         ? await fetchImageFile(passportHref, `passport-${req.request_number}`)
         : null
+      if (imageFile) files.push(imageFile)
 
-      const shareData: ShareData = imageFile && navigator.canShare({ files: [imageFile] })
-        ? { text: message, files: [imageFile] }
+      // receipt (image or PDF)
+      const rcptFile = receiptHref
+        ? await fetchImageFile(receiptHref, `library-receipt-${req.request_number}`)
+        : null
+      if (rcptFile) files.push(rcptFile)
+
+      const shareData: ShareData = files.length > 0 && navigator.canShare({ files })
+        ? { text: message, files }
         : { text: message }
 
       try {
@@ -138,29 +176,29 @@ export default function AdminRequestDetail() {
         setSharing(false)
         return
       } catch (err) {
-        // User cancelled — not an error worth showing
         if (err instanceof Error && err.name === 'AbortError') {
           setSharing(false)
           return
         }
-        // Fall through to desktop fallback
       }
     }
 
-    // ── Desktop fallback: download image + open WhatsApp ──────────
-    if (passportHref) {
+    // ── Desktop fallback: download files + open WhatsApp ──────────
+    for (const [href, name] of [
+      [passportHref, `passport-${req.request_number}`],
+      [receiptHref,  `library-receipt-${req.request_number}`],
+    ] as [string | null, string][]) {
+      if (!href) continue
       try {
-        const imgFile = await fetchImageFile(passportHref, `passport-${req.request_number}`)
-        if (imgFile) {
+        const file = await fetchImageFile(href, name)
+        if (file) {
           const a = document.createElement('a')
-          a.href = URL.createObjectURL(imgFile)
-          a.download = imgFile.name
+          a.href = URL.createObjectURL(file)
+          a.download = file.name
           a.click()
           URL.revokeObjectURL(a.href)
         }
-      } catch {
-        // download failed — still open WhatsApp with text
-      }
+      } catch { /* continue */ }
     }
 
     window.open(
@@ -256,11 +294,15 @@ export default function AdminRequestDetail() {
                   <dl className="mt-4 grid grid-cols-2 gap-x-4 gap-y-3 text-sm">
                     <div>
                       <dt className="text-xs text-slate-400">Reg number</dt>
-                      <dd className="font-semibold text-slate-800">{studentReg ?? '—'}</dd>
+                      <dd className="font-semibold text-slate-800">{studentReg}</dd>
                     </div>
                     <div>
                       <dt className="text-xs text-slate-400">Programme</dt>
-                      <dd className="font-semibold text-slate-800">{studentProgramme ?? '—'}</dd>
+                      <dd className="font-semibold text-slate-800">{studentProgramme}</dd>
+                    </div>
+                    <div>
+                      <dt className="text-xs text-slate-400">School</dt>
+                      <dd className="text-xs font-semibold text-slate-800">{studentSchool}</dd>
                     </div>
                     <div>
                       <dt className="text-xs text-slate-400">Phone</dt>
@@ -279,6 +321,18 @@ export default function AdminRequestDetail() {
                       <dd className="font-semibold text-slate-800">{formatDate(req.updated_at)}</dd>
                     </div>
                   </dl>
+
+                  {/* Library receipt */}
+                  {receiptHref && (
+                    <a
+                      href={receiptHref}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="mt-3 inline-flex items-center gap-1.5 rounded-full border border-amber-300 bg-amber-50 px-4 py-1.5 text-xs font-semibold text-amber-800 hover:bg-amber-100"
+                    >
+                      🧾 Library receipt — TZS 1,800
+                    </a>
+                  )}
                 </div>
 
                 {/* WhatsApp button */}
