@@ -19,6 +19,7 @@ interface StudentProfileData {
   registration_number: string | null
   programme: string | null
   school: string | null
+  department: string | null
   graduation_year: number | null
 }
 
@@ -31,6 +32,7 @@ function buildMessage(
   const reg       = sp?.registration_number ?? '—'
   const programme = sp?.programme ?? '—'
   const school    = sp?.school ?? '—'
+  const department = sp?.department ?? '—'
   const phone     = req.student?.phone ?? '—'
   const status    = req.status.replace(/_/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase())
 
@@ -41,6 +43,7 @@ function buildMessage(
     `👤 *Name:* ${name}`,
     `🪪 *Reg No:* ${reg}`,
     `📚 *Programme:* ${programme}`,
+    `🏢 *Department:* ${department}`,
     `🏫 *School:* ${school}`,
     `📞 *Phone:* ${phone}`,
     `📌 *Status:* ${status}`,
@@ -125,7 +128,7 @@ export default function AdminRequestDetail() {
     if (row?.student_user_id) {
       const { data: sp } = await supabase
         .from('student_profiles')
-        .select('registration_number, programme, school, graduation_year')
+        .select('registration_number, programme, school, department, graduation_year')
         .eq('user_id', row.student_user_id)
         .maybeSingle()
       setStudentProfile(sp as StudentProfileData | null)
@@ -162,6 +165,7 @@ export default function AdminRequestDetail() {
   const studentReg       = studentProfile?.registration_number ?? '—'
   const studentProgramme = studentProfile?.programme ?? '—'
   const studentSchool    = studentProfile?.school ?? '—'
+  const studentDepartment = studentProfile?.department ?? '—'
 
   async function shareToWhatsApp() {
     setShareError(null)
@@ -316,6 +320,10 @@ export default function AdminRequestDetail() {
                     <div>
                       <dt className="text-xs text-slate-400">Programme</dt>
                       <dd className="font-semibold text-slate-800">{studentProgramme}</dd>
+                    </div>
+                    <div>
+                      <dt className="text-xs text-slate-400">Department</dt>
+                      <dd className="text-xs font-semibold text-slate-800">{studentDepartment}</dd>
                     </div>
                     <div>
                       <dt className="text-xs text-slate-400">School</dt>

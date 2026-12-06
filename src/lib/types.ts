@@ -16,9 +16,11 @@ export interface StudentProfile {
   registration_number: string | null
   programme: string | null
   school: string | null
+  department: string | null
   graduation_year: number | null
   school_id: string | null
   programme_id: string | null
+  department_id: string | null
   created_at: string
 }
 
@@ -30,9 +32,20 @@ export interface School {
   active: boolean
 }
 
+export interface Department {
+  id: string
+  school_id: string
+  name: string
+  short_name: string | null
+  order: number
+  active: boolean
+  created_at: string
+}
+
 export interface Programme {
   id: string
   school_id: string
+  department_id: string | null
   name: string
   code: string | null
   order: number

@@ -21,7 +21,7 @@ export default function StudentApply() {
   const { profile, refreshProfile } = useAuth()
   const navigate = useNavigate()
   const toast = useToast()
-  const { schools, programmes } = useSchools()
+  const { schools, programmes, departments } = useSchools()
 
   const [loading, setLoading] = useState(true)
   const [activeRequest, setActiveRequest] = useState<ActiveRequest | null>(null)
@@ -31,6 +31,7 @@ export default function StudentApply() {
   // form fields
   const [regNumber, setRegNumber] = useState('')
   const [schoolId, setSchoolId] = useState('')
+  const [departmentId, setDepartmentId] = useState('')
   const [programmeId, setProgrammeId] = useState('')
   const [gradYear, setGradYear] = useState(String(new Date().getFullYear()))
 
@@ -73,6 +74,7 @@ export default function StudentApply() {
       if (sp) {
         if (sp.registration_number) setRegNumber(sp.registration_number)
         if (sp.school_id) setSchoolId(sp.school_id)
+        if (sp.department_id) setDepartmentId(sp.department_id)
         if (sp.programme_id) setProgrammeId(sp.programme_id)
         if (sp.graduation_year) setGradYear(String(sp.graduation_year))
       }
@@ -194,6 +196,7 @@ export default function StudentApply() {
       p_registration_number:  regNumber.trim(),
       p_programme_id:         programmeId || null,
       p_school_id:            schoolId || null,
+      p_department_id:        departmentId || null,
       p_graduation_year:      year,
       p_passport_photo_url:   pUrl,
       p_library_receipt_url:  rUrl,
@@ -293,7 +296,11 @@ export default function StudentApply() {
           <Select
             label="School"
             value={schoolId}
-            onChange={(e) => { setSchoolId(e.target.value); setProgrammeId('') }}
+            onChange={(e) => { 
+              setSchoolId(e.target.value)
+              setDepartmentId('')
+              setProgrammeId('') 
+            }}
             required
           >
             <option value="">Select your school…</option>
@@ -302,20 +309,53 @@ export default function StudentApply() {
             ))}
           </Select>
 
+          {/* Department */}
+          {schoolId && (
+            <Select
+              label="Department"
+              value={departmentId}
+              onChange={(e) => { 
+                setDepartmentId(e.target.value)
+                // Don't clear programme - let them keep it if already selected
+              }}
+              required
+            >
+              <option value="">Select your department…</option>
+              {departments
+                .filter((d) => d.school_id === schoolId)
+                .map((d) => (
+                  <option key={d.id} value={d.id}>{d.name}</option>
+                ))}
+            </Select>
+          )}
+
           {/* Programme */}
-          <Select
-            label="Programme"
-            value={programmeId}
-            onChange={(e) => setProgrammeId(e.target.value)}
-            required
-          >
-            <option value="">Select your programme…</option>
-            {programmes
-              .filter((p) => p.school_id === schoolId)
-              .map((p) => (
-                <option key={p.id} value={p.id}>{p.name}</option>
-              ))}
-          </Select>
+          {schoolId && (
+            <Select
+              label="Programme"
+              value={programmeId}
+              onChange={(e) => {
+                const selectedProgrammeId = e.target.value
+                setProgrammeId(selectedProgrammeId)
+                
+                // Auto-populate department from programme
+                if (selectedProgrammeId) {
+                  const selectedProgramme = programmes.find((p) => p.id === selectedProgrammeId)
+                  if (selectedProgramme?.department_id) {
+                    setDepartmentId(selectedProgramme.department_id)
+                  }
+                }
+              }}
+              required
+            >
+              <option value="">Select your programme…</option>
+              {programmes
+                .filter((p) => p.school_id === schoolId && (!departmentId || p.department_id === departmentId))
+                .map((p) => (
+                  <option key={p.id} value={p.id}>{p.name}</option>
+                ))}
+            </Select>
+          )}
 
           {/* Graduation year */}
           <Input
