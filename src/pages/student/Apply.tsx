@@ -182,10 +182,9 @@ export default function StudentApply() {
     if (!pUrl && passportFile) pUrl = await uploadPassport(passportFile)
     if (!pUrl) { setError('Passport size photo is required.'); return }
 
-    // validate receipt
+    // attach the receipt if one was chosen — it is optional at submission
     let rUrl = receiptUrl
     if (!rUrl && receiptFile) rUrl = await uploadReceipt(receiptFile)
-    if (!rUrl) { setError('Library clearance receipt (TZS 1,800) is required.'); return }
 
     const year = Number.parseInt(gradYear, 10)
     if (!Number.isInteger(year)) { setError('Enter a valid graduation year.'); return }
@@ -380,14 +379,15 @@ export default function StudentApply() {
           <div>
             <div className="mb-1.5 flex items-center justify-between">
               <span className="text-sm font-normal text-brand-800">
-                Library clearance receipt <span className="text-rose-500">*</span>
+                Library clearance receipt <span className="text-xs text-brand-400">(optional)</span>
               </span>
               <span className="rounded-full bg-amber-100 px-2.5 py-0.5 text-xs font-semibold text-amber-700">
                 TZS 1,800
               </span>
             </div>
             <p className="mb-2 text-xs text-slate-500">
-              Lipa TZS 1,800 kwenye library halafu piga picha au scan ya receipt yako.
+              Lipa TZS 1,800 kwenye library halafu piga picha au scan ya receipt yako. Unaweza pia ku-upload baadaye
+              kwenye dashboard yako.
             </p>
 
             {receiptUrl ? (

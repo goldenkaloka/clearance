@@ -8,6 +8,7 @@ import { formatDateTime, STEP_ORDER, STEPS } from '../../lib/utils'
 import { Card, Badge, Spinner, Button, Alert, Modal, Input, ProgressBar, SectionHeader } from '../../components/ui'
 import { StageTimeline } from '../../components/StageTimeline'
 import EvidenceList from '../../components/EvidenceList'
+import { LibraryReceipt } from '../../components/LibraryReceipt'
 
 interface RequestWithTasks extends ClearanceRequest {
   clearance_tasks: ClearanceTask[]
@@ -139,6 +140,12 @@ export default function StudentHome() {
           </div>
         </Card>
       )}
+
+      <LibraryReceipt
+        requestId={request.id}
+        value={request.library_receipt_url}
+        onUploaded={(url) => setRequest((current) => (current ? { ...current, library_receipt_url: url } : current))}
+      />
 
       {/* Hero */}
       <Card className="!border-0 !p-0 overflow-hidden bg-black text-[#f8f8f8]">

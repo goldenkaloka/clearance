@@ -202,10 +202,55 @@ WITH CHECK (
 );
 */
 
+-- -------------------------------------------------------
+-- 9. Let a student attach or replace the library receipt
+--    from their dashboard at any time (receipt is optional
+--    at submission, so this is how late uploads are saved).
+-- -------------------------------------------------------
+CREATE OR REPLACE FUNCTION attach_library_receipt(
+  p_request_id  uuid,
+  p_receipt_url text
+)
+RETURNS void
+LANGUAGE plpgsql
+SECURITY DEFINER
+AS $$
+DECLARE
+  v_user_id uuid := auth.uid();
+BEGIN
+  IF p_receipt_url IS NULL OR length(trim(p_receipt_url)) = 0 THEN
+    RAISE EXCEPTION 'Receipt URL is required.';
+  END IF;
+
+  UPDATE clearance_requests
+     SET library_receipt_url = p_receipt_url,
+         updated_at          = now()
+   WHERE id = p_request_id
+     AND student_user_id = v_user_id;
+
+  IF NOT FOUND THEN
+    RAISE EXCEPTION 'Request not found.';
+  END IF;
+
+  INSERT INTO audit_logs (user_id, action, request_id)
+  VALUES (v_user_id, 'library_receipt_uploaded', p_request_id);
+
+  INSERT INTO notifications (user_id, title, message, type, link)
+  VALUES (
+    v_user_id,
+    'Library receipt received',
+    'Your library clearance receipt has been attached to your request.',
+    'success',
+    '/student'
+  );
+END;
+$$;
+
 -- =============================================================
 -- DONE. After running:
---   1. Students submit with passport + library receipt
---   2. Admin sees receipt link in request detail
---   3. WhatsApp share includes receipt link + sends file
---   4. No payment step anywhere in the flow
+--   1. Students submit with passport (library receipt is optional)
+--   2. Students can upload/replace the receipt from the dashboard
+--   3. Admin sees receipt link in request detail
+--   4. WhatsApp share includes receipt link + sends file
+--   5. No payment step anywhere in the flow
 -- =============================================================
