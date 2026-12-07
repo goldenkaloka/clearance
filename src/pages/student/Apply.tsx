@@ -5,6 +5,8 @@ import { useAuth } from '../../context/AuthContext'
 import { supabase } from '../../lib/supabase'
 import { useToast } from '../../context/ToastContext'
 import { Alert, Badge, Button, Card, Input, Select } from '../../components/ui'
+import { PaymentInstructions } from '../../components/PaymentInstructions'
+import { formatTzs, LIBRARY_FEE_TZS } from '../../lib/payments'
 import { friendlyDbError } from '../../lib/utils'
 import { useSchools } from '../../hooks/useSchools'
 
@@ -422,13 +424,15 @@ export default function StudentApply() {
                 Library clearance receipt <span className="text-xs text-brand-400">(optional)</span>
               </span>
               <span className="rounded-full bg-amber-100 px-2.5 py-0.5 text-xs font-semibold text-amber-700">
-                TZS 1,800
+                {formatTzs(LIBRARY_FEE_TZS)}
               </span>
             </div>
             <p className="mb-2 text-xs text-slate-500">
-              Lipa TZS 1,800 kwenye library halafu piga picha au scan ya receipt yako. Unaweza pia ku-upload baadaye
-              kwenye dashboard yako.
+              Lipa {formatTzs(LIBRARY_FEE_TZS)} kwenye library halafu piga picha au scan ya receipt yako. Unaweza pia
+              ku-upload baadaye kwenye dashboard yako.
             </p>
+
+            <PaymentInstructions className="mb-3" />
 
             {receiptUrl ? (
               <div className="flex items-center gap-3 rounded border border-emerald-200 bg-emerald-50 p-3">

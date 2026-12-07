@@ -1,14 +1,17 @@
 import { useEffect, useMemo, useState } from 'react'
-import { Link } from 'react-router-dom'
-import { AlertTriangle, ArrowRight, BadgeCheck, Rocket } from 'lucide-react'
+import { Link, useSearchParams } from 'react-router-dom'
+import { AlertTriangle, ArrowRight, BadgeCheck, FileText, Rocket } from 'lucide-react'
 import { useAuth } from '../../context/AuthContext'
 import { supabase } from '../../lib/supabase'
 import type { ClearanceRequest, ClearanceTask, Evidence } from '../../lib/types'
 import { formatDateTime, STEP_ORDER, STEPS } from '../../lib/utils'
+import { on } from '../../lib/events'
+import { formatTzs, LIBRARY_CONTROL_NUMBER, LIBRARY_FEE_TZS } from '../../lib/payments'
 import { Card, Badge, Spinner, Button, Alert, Modal, Input, ProgressBar, SectionHeader } from '../../components/ui'
 import { StageTimeline } from '../../components/StageTimeline'
 import EvidenceList from '../../components/EvidenceList'
 import { LibraryReceipt } from '../../components/LibraryReceipt'
+import { PaymentInstructions } from '../../components/PaymentInstructions'
 
 interface RequestWithTasks extends ClearanceRequest {
   clearance_tasks: ClearanceTask[]
@@ -23,6 +26,8 @@ export default function StudentHome() {
   const [file, setFile] = useState<File | null>(null)
   const [uploading, setUploading] = useState(false)
   const [msg, setMsg] = useState<string | null>(null)
+  const [searchParams, setSearchParams] = useSearchParams()
+  const tab: 'overview' | 'receipt' = searchParams.get('tab') === 'receipt' ? 'receipt' : 'overview'
 
   async function load() {
     if (!profile) return
@@ -51,6 +56,22 @@ export default function StudentHome() {
     void load()
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [profile])
+
+  // Event-driven: the receipt uploader publishes, the dashboard reacts.
+  useEffect(() => {
+    return on('receipt:uploaded', ({ requestId, url }) => {
+      setRequest((current) =>
+        current && current.id === requestId ? { ...current, library_receipt_url: url } : current,
+      )
+    })
+  }, [])
+
+  function showTab(next: 'overview' | 'receipt') {
+    const params = new URLSearchParams(searchParams)
+    if (next === 'receipt') params.set('tab', 'receipt')
+    else params.delete('tab')
+    setSearchParams(params, { replace: true })
+  }
 
   const actionTask = request?.clearance_tasks.find((t) => t.status === 'action_required')
   const doneCount = request?.clearance_tasks.filter((t) => t.status === 'completed').length ?? 0
@@ -141,12 +162,6 @@ export default function StudentHome() {
         </Card>
       )}
 
-      <LibraryReceipt
-        requestId={request.id}
-        value={request.library_receipt_url}
-        onUploaded={(url) => setRequest((current) => (current ? { ...current, library_receipt_url: url } : current))}
-      />
-
       {/* Hero */}
       <Card className="!border-0 !p-0 overflow-hidden bg-black text-[#f8f8f8]">
         <div className="flex flex-col gap-4 p-5 sm:flex-row sm:items-center sm:justify-between sm:p-6">
@@ -167,7 +182,55 @@ export default function StudentHome() {
         </div>
       </Card>
 
-      {/* Step indicator */}
+      {/* Dashboard tabs */}
+      <div className="flex w-full gap-1 rounded-full border border-brand-100 bg-white p-1 sm:w-auto sm:self-start">
+        {([
+          { id: 'overview', label: 'Overview' },
+          { id: 'receipt', label: 'Library receipt' },
+        ] as const).map((item) => {
+          const active = tab === item.id
+          return (
+            <button
+              key={item.id}
+              type="button"
+              aria-pressed={active}
+              onClick={() => showTab(item.id)}
+              className={`flex flex-1 items-center justify-center gap-2 rounded-full px-4 py-2 text-[0.6875rem] font-semibold uppercase tracking-[0.06em] transition sm:flex-none ${
+                active ? 'bg-black text-white' : 'text-brand-600 hover:bg-brand-50'
+              }`}
+            >
+              {item.label}
+              {item.id === 'receipt' && !request.library_receipt_url && (
+                <span className={`h-1.5 w-1.5 rounded-full ${active ? 'bg-gold-400' : 'bg-amber-500'}`} />
+              )}
+            </button>
+          )
+        })}
+      </div>
+
+      {tab === 'overview' ? (
+        <>
+          {!request.library_receipt_url && (
+            <Card className="border-amber-200 bg-amber-50 !p-4">
+              <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
+                <div className="flex min-w-0 flex-1 items-start gap-3">
+                  <FileText className="mt-0.5 h-5 w-5 shrink-0 text-amber-600" />
+                  <div>
+                    <p className="font-semibold text-amber-800">Library receipt not uploaded</p>
+                    <p className="mt-0.5 text-xs text-amber-700">
+                      Pay {formatTzs(LIBRARY_FEE_TZS)} with control number {LIBRARY_CONTROL_NUMBER}, then upload the
+                      receipt.
+                    </p>
+                  </div>
+                </div>
+                <Button className="shrink-0" onClick={() => showTab('receipt')}>
+                  Upload receipt
+                </Button>
+              </div>
+            </Card>
+          )}
+
+          {/* Step indicator */}
       <Card className="!p-4">
         <div className="flex items-center">
           {STEPS.map((s, i) => {
@@ -233,6 +296,19 @@ export default function StudentHome() {
           </Card>
         </div>
       </div>
+        </>
+      ) : (
+        <div className="space-y-4">
+          <PaymentInstructions />
+          <LibraryReceipt requestId={request.id} value={request.library_receipt_url} />
+          <Card className="bg-slate-50">
+            <p className="text-xs leading-relaxed text-slate-500">
+              After paying {formatTzs(LIBRARY_FEE_TZS)} with the control number above, upload a photo or PDF of the
+              receipt. You can replace it any time from this tab.
+            </p>
+          </Card>
+        </div>
+      )}
 
       <Modal open={!!resolving} onClose={() => setResolving(null)} title="Action required">
         {resolving && (

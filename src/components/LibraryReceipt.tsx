@@ -1,20 +1,17 @@
 import { useEffect, useState } from 'react'
 import { CheckCircle2, FileText, UploadCloud } from 'lucide-react'
 import { useAuth } from '../context/AuthContext'
-import { supabase } from '../lib/supabase'
 import { signedDocUrl } from '../lib/storage'
+import { emit } from '../lib/events'
+import { MAX_RECEIPT_BYTES, uploadAndSaveLibraryReceipt } from '../lib/receipts'
 import { Card } from './ui'
-
-const ALLOWED = ['image/jpeg', 'image/png', 'application/pdf']
 
 export function LibraryReceipt({
   requestId,
   value,
-  onUploaded,
 }: {
   requestId: string
   value: string | null
-  onUploaded: (url: string) => void
 }) {
   const { profile } = useAuth()
   const [uploading, setUploading] = useState(false)
@@ -38,52 +35,17 @@ export function LibraryReceipt({
   async function handleFile(file: File) {
     if (!profile) return
     setError(null)
-
-    if (!ALLOWED.includes(file.type)) {
-      setError('Receipt must be JPG, PNG, or PDF.')
-      return
-    }
-    if (file.size > 8 * 1024 * 1024) {
-      setError('Receipt file too large. Max 8MB.')
-      return
-    }
-
     setUploading(true)
-    const safe = file.name.replace(/[^a-zA-Z0-9._-]/g, '_')
-    const path = `${profile.id}/library-receipt-${Date.now()}-${safe}`
-    const { error: uploadError } = await supabase.storage
-      .from('student-documents')
-      .upload(path, file, { contentType: file.type, upsert: true })
 
-    if (uploadError) {
-      setError(`Upload failed: ${uploadError.message}`)
-      setUploading(false)
+    const { url, error: saveError } = await uploadAndSaveLibraryReceipt(requestId, profile.id, file)
+    setUploading(false)
+
+    if (!url) {
+      setError(saveError ?? 'Could not save the receipt.')
       return
     }
 
-    const url = supabase.storage.from('student-documents').getPublicUrl(path).data.publicUrl
-    const { error: rpcError } = await supabase.rpc('attach_library_receipt', {
-      p_request_id: requestId,
-      p_receipt_url: url,
-    })
-
-    if (rpcError) {
-      // The helper function may not exist on older projects yet.
-      const { error: updateError } = await supabase
-        .from('clearance_requests')
-        .update({ library_receipt_url: url })
-        .eq('id', requestId)
-        .eq('student_user_id', profile.id)
-
-      if (updateError) {
-        setError(`Could not save receipt: ${rpcError.message}`)
-        setUploading(false)
-        return
-      }
-    }
-
-    onUploaded(url)
-    setUploading(false)
+    emit('receipt:uploaded', { requestId, url })
   }
 
   const hasReceipt = Boolean(value)
@@ -100,16 +62,11 @@ export function LibraryReceipt({
         </div>
 
         <div className="min-w-0 flex-1">
-          <p className="flex flex-wrap items-center gap-2 font-semibold text-slate-900">
-            Library receipt
-            <span className="rounded-full bg-amber-100 px-2.5 py-0.5 text-[11px] font-semibold text-amber-700">
-              TZS 1,800
-            </span>
-          </p>
+          <p className="font-semibold text-slate-900">Library receipt</p>
           <p className={`mt-0.5 text-xs leading-relaxed ${hasReceipt ? 'text-slate-500' : 'text-amber-800'}`}>
             {hasReceipt
               ? 'Uploaded. You can view or replace it at any time.'
-              : 'Not uploaded yet — attach your library clearance receipt so we can continue.'}
+              : `Not uploaded yet — attach a JPG, PNG or PDF of your receipt (max ${MAX_RECEIPT_BYTES / (1024 * 1024)}MB).`}
           </p>
           {error && <p className="mt-1 text-xs text-rose-600">{error}</p>}
         </div>
@@ -131,7 +88,7 @@ export function LibraryReceipt({
             }`}
           >
             <UploadCloud className={`h-3.5 w-3.5 ${uploading ? 'animate-pulse' : ''}`} />
-            {uploading ? 'Uploading…' : hasReceipt ? 'Replace' : 'Upload receipt'}
+            {uploading ? 'Uploading…' : hasReceipt ? 'Replace receipt' : 'Upload receipt'}
             <input
               type="file"
               accept="image/jpeg,image/png,application/pdf"
