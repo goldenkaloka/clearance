@@ -124,14 +124,35 @@ export default function AdminRequestDetail() {
     setPriority(row?.priority ?? 'normal')
     setNote(row?.current_note ?? '')
 
-    // Fetch student_profiles separately — PostgREST cannot reverse-navigate profiles→student_profiles
+    // Fetch student_profiles with joins to get text names
     if (row?.student_user_id) {
       const { data: sp } = await supabase
         .from('student_profiles')
-        .select('registration_number, programme, school, department, graduation_year')
+        .select(`
+          registration_number,
+          graduation_year,
+          programme:programmes!student_profiles_programme_id_fkey(name),
+          school:schools!student_profiles_school_id_fkey(name),
+          department:departments!student_profiles_department_id_fkey(name)
+        `)
         .eq('user_id', row.student_user_id)
         .maybeSingle()
-      setStudentProfile(sp as StudentProfileData | null)
+      
+      if (sp) {
+        const programme = Array.isArray(sp.programme) ? sp.programme[0] : sp.programme
+        const school = Array.isArray(sp.school) ? sp.school[0] : sp.school
+        const department = Array.isArray(sp.department) ? sp.department[0] : sp.department
+        
+        setStudentProfile({
+          registration_number: sp.registration_number,
+          programme: programme?.name ?? null,
+          school: school?.name ?? null,
+          department: department?.name ?? null,
+          graduation_year: sp.graduation_year,
+        })
+      } else {
+        setStudentProfile(null)
+      }
     }
 
     const [{ data: auditData }, { data: evidenceData }] = await Promise.all([

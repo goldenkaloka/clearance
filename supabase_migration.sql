@@ -41,12 +41,13 @@ ALTER TABLE clearance_tasks
 -- -------------------------------------------------------
 -- 5. Replace apply_clearance RPC
 --    - status = 'submitted' directly (no payment step)
---    - accepts library_receipt_url
+--    - accepts library_receipt_url AND department_id
 -- -------------------------------------------------------
 CREATE OR REPLACE FUNCTION apply_clearance(
   p_registration_number  text,
   p_programme_id         uuid,
   p_school_id            uuid,
+  p_department_id        uuid DEFAULT NULL,
   p_graduation_year      int,
   p_passport_photo_url   text,
   p_library_receipt_url  text DEFAULT NULL
@@ -72,16 +73,17 @@ BEGIN
     RAISE EXCEPTION 'You already have an active clearance request.';
   END IF;
 
-  -- Upsert student academic profile
+  -- Upsert student academic profile WITH department_id
   INSERT INTO student_profiles (
-    user_id, registration_number, school_id, programme_id, graduation_year
+    user_id, registration_number, school_id, department_id, programme_id, graduation_year
   )
   VALUES (
-    v_user_id, p_registration_number, p_school_id, p_programme_id, p_graduation_year
+    v_user_id, p_registration_number, p_school_id, p_department_id, p_programme_id, p_graduation_year
   )
   ON CONFLICT (user_id) DO UPDATE SET
     registration_number = EXCLUDED.registration_number,
     school_id           = EXCLUDED.school_id,
+    department_id       = EXCLUDED.department_id,
     programme_id        = EXCLUDED.programme_id,
     graduation_year     = EXCLUDED.graduation_year;
 
